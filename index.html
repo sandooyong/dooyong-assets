@@ -538,7 +538,7 @@
 
       const { subtotal, deliveryFee, grandTotal, totalQty } = calculateTotals();
       const summaryText = buildOrderSummaryText();
-      const tempOrderId = 'ORD-' + Date.now();
+      const tempOrderId = 'ORD-' + Date.now() + '-' + Math.floor(Math.random() * 900 + 100);
 
       const payload = {
         orderId: tempOrderId,
@@ -576,15 +576,31 @@
       btn.disabled = true; btn.textContent = 'กำลังอัปโหลดสลิป...';
       try {
         const slip = await fileToBase64(file);
-        const latestOrderId = state.lastOrderId;
+        const targetOrderId = state.lastOrderId;
+        if (!targetOrderId) throw new Error('ไม่พบเลขออเดอร์สำหรับแนบสลิป');
         await fetch(SHOP_CONFIG.webhookUrl, {
           method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'attachSlip', orderId: latestOrderId, lineUserId: state.lineProfile.userId || '', customerPhone: state.customerPhone.trim(), slipBase64: slip.base64, slipMimeType: slip.mimeType, slipFileName: slip.fileName }),
+          body: JSON.stringify({ action: 'attachSlip', orderId: targetOrderId, lineUserId: state.lineProfile.userId || '', customerPhone: state.customerPhone.trim(), customerName: state.customerName, lineDisplayName: state.lineProfile.displayName || '', slipBase64: slip.base64, slipMimeType: slip.mimeType, slipFileName: slip.fileName }),
         });
-        showToast('แนบสลิปแล้ว รอร้านตรวจสอบครับ');
+
+        // no-cors อ่านผล POST โดยตรงไม่ได้ จึงตรวจสอบจาก API GET ว่า URL สลิปถูกผูกกับออเดอร์แล้วจริง
+        let verifiedOrder = null;
+        for (let attempt = 0; attempt < 8; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 1000));
+          const uid = state.lineProfile.userId || '';
+          const phone = state.customerPhone.trim();
+          const verifyRes = await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(uid)}&phone=${encodeURIComponent(phone)}`);
+          const verifyData = await verifyRes.json();
+          verifiedOrder = (verifyData.orders || []).find((o) => o.orderId === targetOrderId && o.slipUrl);
+          if (verifiedOrder) break;
+        }
+        if (!verifiedOrder) throw new Error('เซิร์ฟเวอร์ยังไม่ยืนยันการแนบสลิป กรุณาลองใหม่');
+
+        state.myOrders = [verifiedOrder, ...state.myOrders.filter((o) => o.orderId !== targetOrderId)];
+        showToast('แนบสลิปสำเร็จแล้ว รอร้านตรวจสอบครับ');
         document.getElementById('qrPayModal').classList.add('hidden');
-        updateStatusBar(latestOrderId, 'รอตรวจสลิป', '');
-        setTimeout(fetchMyOrders, 2500);
+        updateStatusBar(targetOrderId, verifiedOrder.status || 'รอตรวจสลิป', '');
+        fetchMyOrders();
       } catch (_) {
         showToast('อัปโหลดสลิปไม่สำเร็จ');
       } finally {
