@@ -17,8 +17,8 @@
         extend: {
           fontFamily: { sans: ['"Noto Sans Thai"', '"Inter"', 'sans-serif'] },
           colors: {
-            espresso: { 50: '#faf6f3', 100: '#f2e8df', 200: '#e4cdbd', 300: '#d1ad94', 600: '#6f452b', 700: '#5b3722', 800: '#4b2f1f', 900: '#3f281c' },
-            matcha: { 50: '#f3f8f3', 100: '#e2efe2', 600: '#3c7a47', 700: '#2f6238' }
+            espresso: { 50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd', 600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#0f172a' },
+            matcha: { 50: '#eff6ff', 100: '#dbeafe', 600: '#2563eb', 700: '#1d4ed8' }
           }
         }
       }
@@ -28,8 +28,8 @@
     body { font-family: "Noto Sans Thai", "Inter", sans-serif; }
     .leaflet-container { font-family: "Noto Sans Thai", "Inter", sans-serif; z-index: 1; }
   </style>
-</head>
-<body class="bg-stone-50 text-stone-800 antialiased selection:bg-espresso-200 selection:text-espresso-900">
+<link rel="icon" type="image/png" href="LOGO.png"><style>.bg-stone-900{background-color:#0f172a!important}.bg-stone-800{background-color:#1e293b!important}.bg-amber-400{background-color:#38bdf8!important}.text-amber-200{color:#7dd3fc!important}.border-stone-200{border-color:#cbd5e1!important}</style></head>
+<body class="bg-slate-100 text-slate-800 antialiased selection:bg-espresso-200 selection:text-espresso-900">
   <div id="toastBanner" class="fixed top-4 right-4 z-50 hidden max-w-sm w-[calc(100%-2rem)] sm:w-auto">
     <div class="flex items-start gap-3 bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-lg border border-stone-700/80 text-sm">
       <span id="toastMessage" class="flex-1 leading-relaxed"></span>
@@ -82,7 +82,7 @@
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200/80">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-xl bg-espresso-800 text-amber-100 flex items-center justify-center font-bold text-lg shrink-0">☕</div>
+        <div class="w-10 h-10 rounded-xl bg-espresso-800 flex items-center justify-center overflow-hidden shrink-0"><img src="LOGO.png" alt="DOO YONG" class="w-full h-full object-contain"></div>
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold text-stone-900 truncate">DOO YONG Coffee</h1>
           <p class="text-xs text-stone-500 truncate">ส่งฟรี 0–5 กม. • เกิน 5 กม. กม.ละ 2 บาท</p>
@@ -120,6 +120,7 @@
     </div>
   </div>
 
+  <div id="storeClosedBanner" class="hidden mx-auto max-w-7xl px-4 pt-4"><div class="rounded-2xl bg-rose-100 border border-rose-200 text-rose-800 p-4 font-bold text-sm text-center">ขณะนี้ร้านปิดรับออเดอร์ • เปิด 06:30–16:00 น.</div></div>
   <!-- Main -->
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -213,7 +214,7 @@
             <input type="tel" data-field="customerPhone" placeholder="เบอร์โทร *" class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <input type="number" step="0.01" min="0" data-field="distanceKm" placeholder="ระยะทาง (กม.)" class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
+            <input type="number" step="0.01" min="0" data-field="distanceKm" placeholder="ระยะทางขับรถ (กม.)" readonly class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
             <input type="text" data-field="addressNote" placeholder="ที่อยู่ / จุดสังเกต" class="sm:col-span-2 w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
           </div>
           <div data-slot="distance-status" class="text-xs text-stone-700 font-medium"></div>
@@ -302,36 +303,36 @@
       soundEnabled: true,
       lastKnownStatuses: {},
       myOrders: [],
+      menuDisabledIds: [],
+      storeOpen: true,
       lineProfile: { userId: '', displayName: '', pictureUrl: '', isLoggedIn: false },
     };
 
     const mapInstances = new Map();
     let pollTimer = null;
 
-    function calculateHaversineKm(lat1, lon1, lat2, lon2) {
-      const toRad = (deg) => (deg * Math.PI) / 180;
-      const R = 6371;
-      const dLat = toRad(lat2 - lat1);
-      const dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    function setCustomerLocation(lat, lng, source = 'pin', shouldSyncMaps = true) {
-      const parsedLat = parseFloat(lat);
-      const parsedLng = parseFloat(lng);
-      if (Number.isNaN(parsedLat) || Number.isNaN(parsedLng)) return;
-
-      const km = Math.round(calculateHaversineKm(SHOP_CONFIG.lat, SHOP_CONFIG.lng, parsedLat, parsedLng) * 100) / 100;
+    async function setCustomerLocation(lat, lng, source = 'pin', shouldSyncMaps = true) {
+      const parsedLat = parseFloat(lat), parsedLng = parseFloat(lng);
+      if (!Number.isFinite(parsedLat) || !Number.isFinite(parsedLng)) return;
       state.customerCoords = { lat: parsedLat, lng: parsedLng, source };
-      state.distanceKm = String(km);
-
-      const billable = km > SHOP_CONFIG.freeDeliveryKm ? Math.ceil(km - SHOP_CONFIG.freeDeliveryKm) : 0;
-      const feeText = billable > 0 ? `ค่าส่ง ${billable * SHOP_CONFIG.ratePerExtraKm} บาท` : 'ส่งฟรี';
-      const label = source === 'gps' ? 'GPS' : 'หมุดแผนที่';
-      state.distanceStatusText = `${label}: ${km.toFixed(2)} กม. จากร้าน • ${feeText}`;
+      state.roadRouteGeometry = null;
+      state.distanceKm = '';
+      state.distanceStatusText = 'กำลังคำนวณระยะทางตามถนนที่รถขับได้...';
       renderAll();
       if (shouldSyncMaps) syncAllMaps(true);
+      try {
+        const url = `https://router.project-osrm.org/route/v1/driving/${SHOP_CONFIG.lng},${SHOP_CONFIG.lat};${parsedLng},${parsedLat}?overview=full&geometries=geojson&steps=false`;
+        const response = await fetch(url); const data = await response.json();
+        if (data.code !== 'Ok' || !data.routes?.[0]) throw new Error('ไม่พบเส้นทางรถยนต์');
+        const km = Math.round((data.routes[0].distance / 1000) * 100) / 100;
+        state.distanceKm = String(km);
+        state.roadRouteGeometry = data.routes[0].geometry;
+        state.distanceStatusText = km > 20 ? `ระยะทางขับรถ ${km.toFixed(2)} กม. • เกินระยะส่ง 20 กม. ร้านไม่สามารถจัดส่งได้` : `ระยะทางตามถนน ${km.toFixed(2)} กม. • ${km > SHOP_CONFIG.freeDeliveryKm ? `ค่าส่ง ${Math.ceil(km-SHOP_CONFIG.freeDeliveryKm)*SHOP_CONFIG.ratePerExtraKm} บาท` : 'ส่งฟรี'}`;
+      } catch (err) {
+        state.distanceKm = ''; state.roadRouteGeometry = null;
+        state.distanceStatusText = 'คำนวณระยะทางถนนไม่สำเร็จ กรุณาลองปักหมุดใหม่';
+      }
+      renderAll(); if (shouldSyncMaps) syncAllMaps(true);
     }
 
     function syncMapElement(mapEl, fitToBoth = false) {
@@ -360,7 +361,7 @@
         const latLng = [state.customerCoords.lat, state.customerCoords.lng];
         entry.customerMarker.setLatLng(latLng);
         if (!entry.added) { entry.customerMarker.addTo(entry.map); entry.added = true; }
-        entry.routeLine.setLatLngs([[SHOP_CONFIG.lat, SHOP_CONFIG.lng], latLng]);
+        entry.routeLine.setLatLngs(state.roadRouteGeometry ? state.roadRouteGeometry.coordinates.map(c=>[c[1],c[0]]) : [[SHOP_CONFIG.lat, SHOP_CONFIG.lng], latLng]);
         if (fitToBoth) {
           entry.map.fitBounds(window.L.latLngBounds([[SHOP_CONFIG.lat, SHOP_CONFIG.lng], latLng]), { padding: [24, 24], maxZoom: 15 });
         }
@@ -480,9 +481,13 @@
     function validateCustomerInfo() {
       const name = state.customerName.trim();
       const phone = state.customerPhone.trim().replace(/[\s\-()]/g, '');
+      if (state.cart.some(i => state.menuDisabledIds.includes(i.id))) return { valid: false, message: 'มีเมนูในตะกร้าที่หมดแล้ว กรุณานำออกก่อนสั่งครับ' };
       if (!name) return { valid: false, message: 'กรุณากรอกชื่อลูกค้าครับ' };
       if (!/^0\d{8,9}$/.test(phone)) return { valid: false, message: 'กรุณากรอกเบอร์โทร 9–10 หลักที่ขึ้นต้นด้วย 0 ครับ' };
       if (state.deliveryMode === 'delivery' && !state.customerCoords) return { valid: false, message: 'กรุณากด GPS หรือปักหมุดตำแหน่งจัดส่งบนแผนที่ก่อนสั่งครับ' };
+      if (state.deliveryMode === 'delivery' && (!state.distanceKm || !Number.isFinite(Number(state.distanceKm)))) return { valid: false, message: 'ยังคำนวณระยะทางขับรถไม่สำเร็จ กรุณาเลือกพิกัดใหม่' };
+      if (state.deliveryMode === 'delivery' && Number(state.distanceKm) > 20) return { valid: false, message: `เกินระยะทางจัดส่ง 20 กม. (ระยะทางขับรถ ${state.distanceKm} กม.) ร้านไม่สามารถจัดส่งได้ครับ` };
+      if (!state.storeOpen) return { valid: false, message: 'ขณะนี้ร้านปิดรับออเดอร์ เปิด 06:30–16:00 น. ครับ' };
       return { valid: true, name, phone };
     }
 
@@ -559,6 +564,14 @@
       state.isSubmitting = true; renderAll();
       try {
         await fetch(SHOP_CONFIG.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
+        let savedOrder = false;
+        for (let attempt=0; attempt<12; attempt++) {
+          await new Promise(resolve=>setTimeout(resolve,1000));
+          const verify=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(state.lineProfile.userId||'')}&phone=${encodeURIComponent(check.phone)}`);
+          const verifyJson=await verify.json();
+          if ((verifyJson.orders||[]).some(o=>o.orderId===tempOrderId)) { savedOrder=true; break; }
+        }
+        if (!savedOrder) throw new Error('ระบบไม่ยืนยันการบันทึกออเดอร์ ตรวจสอบว่าร้านยังเปิดและอยู่ในระยะจัดส่ง 20 กม.');
         state.cart = [];
         document.getElementById('mobileCartDrawer').classList.add('hidden');
         openQrPayModal({ orderId: tempOrderId, grandTotal, summaryText });
@@ -658,7 +671,7 @@
                 <div class="flex justify-between text-xs text-stone-500"><span>รวม ${o.grandTotal} บาท</span><span>${o.createdAt ? new Date(o.createdAt).toLocaleString('th-TH') : ''}</span></div>
                 <div class="flex flex-wrap gap-2">
                   ${o.slipUrl ? `<a href="${o.slipUrl}" target="_blank" rel="noopener" class="block w-24"><img src="${driveThumb(o.slipUrl)}" alt="สลิป" class="w-24 h-24 object-cover rounded-xl border border-stone-200"/><span class="text-xs font-bold text-sky-700">พรีวิวสลิป</span></a>` : ''}
-                  ${o.slipUrl && o.status !== 'ส่งสำเร็จแล้ว' ? `<button type="button" onclick="editOrderSlip('${o.orderId}',${Number(o.grandTotal)||0})" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">แก้ไขสลิป</button>` : ''}
+                  ${o.slipUrl && ['รอชำระเงิน','รอตรวจสลิป','ผิดพลาด'].includes(o.status) ? `<button type="button" onclick="editOrderSlip('${o.orderId}',${Number(o.grandTotal)||0})" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">แก้ไขสลิป</button>` : ''}
                   ${o.proofUrl ? `<a href="${o.proofUrl}" target="_blank" rel="noopener" class="block w-24"><img src="${driveThumb(o.proofUrl)}" alt="หลักฐานการส่ง" class="w-24 h-24 object-cover rounded-xl border border-emerald-200"/><span class="text-xs font-bold text-emerald-700">รูปหลักฐานไรเดอร์</span></a>` : ''}
                 </div>
                 ${o.errorReason ? `<p class="text-xs text-rose-600 font-semibold">สาเหตุ: ${o.errorReason}</p>` : ''}
@@ -686,6 +699,10 @@
       document.getElementById('qrPayModal').classList.remove('hidden');
     }
 
+    async function loadStoreStatus() {
+      try { const r=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=public`); const j=await r.json(); if(j.ok){state.storeOpen=!!j.store.open;state.menuDisabledIds=j.settings?.menuDisabledIds||[];const b=document.getElementById('storeClosedBanner');b.classList.toggle('hidden',state.storeOpen);b.querySelector('div').textContent=state.storeOpen?'':`${j.store.reason} • เปิด 06:30–16:00 น.`;renderMenu();} } catch(e) { console.warn('store status unavailable',e); }
+    }
+
     function renderMenu() {
       const q = state.searchQuery.trim().toLowerCase();
       const filtered = MENU_ITEMS.filter((m) => (state.selectedCategory === 'ทั้งหมด' || m.category === state.selectedCategory) && (!q || m.name.toLowerCase().includes(q)));
@@ -705,7 +722,7 @@
                     <h3 class="font-bold text-sm text-stone-900 truncate">${item.name}</h3>
                     <p class="text-sm font-bold text-espresso-800 mt-0.5">${item.price} บาท</p>
                   </div>
-                  <button type="button" data-add-id="${item.id}" class="shrink-0 px-3.5 py-2 rounded-xl bg-espresso-800 hover:bg-espresso-700 text-white text-xs font-semibold">+ เพิ่ม</button>
+                  <button type="button" data-add-id="${item.id}" ${state.menuDisabledIds.includes(item.id)||!state.storeOpen?'disabled':''} class="shrink-0 px-3.5 py-2 rounded-xl ${state.menuDisabledIds.includes(item.id)||!state.storeOpen?'bg-slate-300 text-slate-600 cursor-not-allowed':'bg-espresso-800 hover:bg-espresso-700 text-white'} text-xs font-semibold">${state.menuDisabledIds.includes(item.id)?'หมด':(!state.storeOpen?'ร้านปิด':'+ เพิ่ม')}</button>
                 </div>
               `).join('')}
             </div>
@@ -917,6 +934,8 @@
 
       renderAll();
       initLineLiff();
+      loadStoreStatus();
+      setInterval(loadStoreStatus, 60000);
       pollTimer = setInterval(fetchMyOrders, 15000);
     });
   </script>
