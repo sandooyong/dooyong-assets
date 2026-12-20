@@ -82,7 +82,7 @@
   <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-stone-200/80">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-xl bg-espresso-800 flex items-center justify-center overflow-hidden shrink-0"><img src="LOGO.png" alt="DOO YONG" class="w-full h-full object-contain"></div>
+        <div class="w-12 h-12 rounded-full bg-white border-2 border-stone-200 flex items-center justify-center overflow-hidden shrink-0"><img src="LOGO.png" alt="DOO YONG" class="w-full h-full object-cover rounded-full"></div>
         <div class="min-w-0">
           <h1 class="text-base sm:text-lg font-bold text-stone-900 truncate">DOO YONG Coffee</h1>
           <p class="text-xs text-stone-500 truncate">ส่งฟรี 0–5 กม. • เกิน 5 กม. กม.ละ 2 บาท</p>
@@ -400,7 +400,7 @@
           showToast('ดึง GPS ไม่สำเร็จ ตรวจสอบสิทธิ์ตำแหน่งของ LINE/มือถือครับ');
           renderAll();
         },
-        { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 }
       );
     }
 
@@ -716,8 +716,9 @@
             <h2 class="text-base sm:text-lg font-bold text-stone-900">${cat}</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               ${list.map((item) => `
-                <div class="bg-white rounded-2xl p-3.5 border border-stone-200/80 flex items-center justify-between gap-3">
-                  <div class="min-w-0">
+                <div class="bg-white rounded-2xl p-3.5 border border-stone-200/80 flex items-center gap-3">
+                  <img src="menu_preview/${item.id}.jpg" alt="${item.name}" loading="lazy" class="w-24 h-24 sm:w-28 sm:h-28 rounded-xl object-cover bg-stone-100 shrink-0" onerror="this.onerror=null;this.src='menu_preview/placeholder.svg';" />
+                  <div class="min-w-0 flex-1">
                     <span class="text-[11px] text-stone-500">${item.badge}${item.isLightRoast ? ' • เลือกโทนเมล็ดได้' : ''}</span>
                     <h3 class="font-bold text-sm text-stone-900 truncate">${item.name}</h3>
                     <p class="text-sm font-bold text-espresso-800 mt-0.5">${item.price} บาท</p>
@@ -940,4 +941,3 @@
     });
   </script>
 </body>
-</html>
