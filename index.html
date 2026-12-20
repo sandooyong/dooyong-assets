@@ -541,6 +541,7 @@
       const tempOrderId = 'ORD-' + Date.now();
 
       const payload = {
+        orderId: tempOrderId,
         createdAt: new Date().toISOString(),
         lineUserId: state.lineProfile.userId || '', lineDisplayName: state.lineProfile.displayName || '', linePictureUrl: state.lineProfile.pictureUrl || '',
         customerName: check.name, customerPhone: check.phone,
@@ -575,7 +576,7 @@
       btn.disabled = true; btn.textContent = 'กำลังอัปโหลดสลิป...';
       try {
         const slip = await fileToBase64(file);
-        const latestOrderId = (state.myOrders[0] && state.myOrders[0].orderId) || state.lastOrderId;
+        const latestOrderId = state.lastOrderId;
         await fetch(SHOP_CONFIG.webhookUrl, {
           method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'attachSlip', orderId: latestOrderId, lineUserId: state.lineProfile.userId || '', customerPhone: state.customerPhone.trim(), slipBase64: slip.base64, slipMimeType: slip.mimeType, slipFileName: slip.fileName }),
