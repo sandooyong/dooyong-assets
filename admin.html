@@ -87,9 +87,11 @@
 
     function toPreviewUrl(url) {
       if (!url) return '';
-      const m = String(url).match(/[-\w]{25,}/);
-      return m ? `https://drive.google.com/thumbnail?id=${m[0]}&sz=w1000` : url;
+      const match = String(url).match(/[?&]id=([-\w]{25,})|\/d\/([-\w]{25,})|[-\w]{25,}/);
+      const id = match ? (match[1] || match[2] || match[0]) : '';
+      return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w1000` : url;
     }
+
 
     async function loadOrders() {
       const dateVal = document.getElementById('datePicker').value || todayBangkok();
