@@ -7,8 +7,9 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>body { font-family: "Noto Sans Thai", sans-serif; }</style>
-</head>
-<body class="bg-stone-100 text-stone-800 min-h-screen">
+<link rel="icon" type="image/png" href="LOGO.png"><style>.bg-stone-900{background-color:#0f172a!important}.bg-amber-400{background-color:#38bdf8!important}.bg-emerald-600{background-color:#2563eb!important}.text-amber-200{color:#7dd3fc!important}</style></head>
+<body class="bg-slate-100 text-slate-800 min-h-screen">
+  <div id="adminLogin" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4"><div class="bg-white rounded-3xl p-6 w-full max-w-sm space-y-4"><div class="flex justify-center"><img src="LOGO.png" class="w-16 h-16 object-contain" alt="DOO YONG"></div><h2 class="text-xl font-bold text-center">เข้าสู่ระบบแอดมิน</h2><input id="adminPinInput" type="password" autocomplete="current-password" placeholder="รหัสแอดมิน" class="w-full border rounded-xl px-4 py-3"><button id="adminLoginBtn" class="w-full bg-blue-700 text-white rounded-xl py-3 font-bold">เข้าสู่ระบบ</button><p id="adminLoginError" class="text-xs text-rose-600"></p></div></div>
   <header class="sticky top-0 z-20 bg-stone-900 text-white px-4 sm:px-6 h-16 flex items-center justify-between">
     <div>
       <h1 class="text-base sm:text-lg font-bold">แผงแอดมิน DOO YONG</h1>
@@ -22,6 +23,7 @@
   </header>
 
   <main class="max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
+    <section class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-bold text-slate-900">ควบคุมร้านและเมนู</h2><span id="storeStateLabel" class="text-xs font-bold text-blue-700">กำลังโหลด...</span></div><div class="flex flex-wrap gap-2"><button id="storeCloseBtn" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-bold">ปิดร้านทันที</button><button id="storeOpenBtn" class="px-4 py-2 rounded-xl bg-blue-700 text-white text-sm font-bold">เปิดร้านตามเวลา</button></div><p class="text-xs text-slate-500">หากไม่กดปิดร้าน ระบบเปิดรับออเดอร์อัตโนมัติ 06:30–16:00 น. นอกเวลาจะปิดเอง</p><div class="border-t pt-3"><h3 class="font-bold text-sm mb-2">สถานะเมนู (ติ๊กเมนูที่หมด)</h3><div id="menuControlList" class="grid grid-cols-2 md:grid-cols-3 gap-2"></div><button id="saveMenuSettings" class="mt-3 px-4 py-2 rounded-xl bg-blue-700 text-white text-sm font-bold">บันทึกสถานะเมนู</button></div></section>
     <div id="filterTabs" class="flex flex-wrap gap-2">
       <button data-status="ทั้งหมด" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-stone-900 text-white">ทั้งหมด</button>
       <button data-status="รอตรวจสลิป" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-stone-700">รอตรวจสลิป</button>
@@ -38,7 +40,7 @@
     </section>
   </main>
 
-  <!-- Modal พรีวิวสลิป + ยืนยันสลิปจริง / สลิปปลอม -->
+  <!-- Modal พรีวิวสลิป -->
   <div id="slipPreviewModal" class="fixed inset-0 z-50 hidden flex items-center justify-center p-4">
     <div id="slipModalBackdrop" class="fixed inset-0 bg-stone-950/70"></div>
     <div class="relative z-10 w-full max-w-lg bg-white rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
@@ -61,19 +63,8 @@
           <span id="modalAmountText" class="font-bold text-stone-900"></span>
         </div>
 
-        <div class="space-y-1.5">
-          <label class="block text-xs font-semibold text-stone-600">ระบุเหตุผล หากตรวจพบสลิปผิดปกติ</label>
-          <input id="modalFakeReasonInput" type="text" value="สลิปปลอม" class="w-full px-3 py-2 rounded-xl border border-stone-300 text-sm" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-2.5 pt-1">
-          <button id="modalMarkFakeBtn" type="button" class="py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm">
-            สลิปปลอม / ผิดพลาด
-          </button>
-          <button id="modalMarkRealBtn" type="button" class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">
-            สลิปจริง (ยืนยันโอนแล้ว)
-          </button>
-        </div>
+        <div class="space-y-1.5"><label class="block text-xs font-semibold text-slate-600">เหตุผล หากต้องให้ลูกค้าส่งสลิปใหม่</label><input id="modalFakeReasonInput" type="text" value="สลิปไม่ถูกต้อง กรุณาส่งใหม่" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"></div>
+        <div class="grid grid-cols-2 gap-2.5"><button id="modalMarkFakeBtn" type="button" class="py-3 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm">สลิปผิด / ให้ส่งใหม่</button><button id="modalMarkRealBtn" type="button" class="py-3 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-sm">ยืนยันรับชำระแล้ว</button></div>
       </div>
     </div>
   </div>
@@ -84,6 +75,9 @@
     let currentFilter = 'ทั้งหมด';
     let activeSlipOrder = null;
     let completedToday = [];
+    let adminPin = sessionStorage.getItem('DOOYONG_ADMIN_PIN') || '';
+    let adminSettings = {menuDisabledIds:[],manualClosed:false};
+    const MENU_CATALOG = [{id:'espresso-hot',name:'Espresso Shot ร้อน'},{id:'americano-light-hot',name:'Americano คั่วอ่อน ร้อน'},{id:'americano-light-cold',name:'Americano คั่วอ่อน เย็น'},{id:'americano-med-hot',name:'Americano คั่วกลาง ร้อน'},{id:'americano-med-cold',name:'Americano คั่วกลาง เย็น'},{id:'americano-dark-hot',name:'Americano คั่วเข้ม ร้อน'},{id:'americano-dark-cold',name:'Americano คั่วเข้ม เย็น'},{id:'americano-hot',name:'Americano ร้อน'},{id:'americano-cold',name:'Americano เย็น'},{id:'latte-hot',name:'Latte ร้อน'},{id:'latte-cold',name:'Latte เย็น'},{id:'cappuccino-hot',name:'Cappuccino ร้อน'},{id:'cappuccino-cold',name:'Cappuccino เย็น'},{id:'es-yen-cold',name:'Es-Yen เย็น'},{id:'mocha-hot',name:'Mocha ร้อน'},{id:'mocha-cold',name:'Mocha เย็น'},{id:'orange-americano-cold',name:'Orange Americano เย็น'},{id:'thai-tea-hot',name:'Thai Tea ร้อน'},{id:'thai-tea-cold',name:'Thai Tea เย็น'},{id:'pure-matcha-hot',name:'Pure Matcha ร้อน'},{id:'pure-matcha-cold',name:'Pure Matcha เย็น'},{id:'matcha-milk-hot',name:'Matcha Milk ร้อน'},{id:'matcha-milk-cold',name:'Matcha Milk เย็น'},{id:'cocoa-hot',name:'Cocoa ร้อน'},{id:'cocoa-cold',name:'Cocoa เย็น'}]
 
     function todayBangkok() {
       const now = new Date();
@@ -101,10 +95,10 @@
 
     async function loadOrders() {
       const dateVal = document.getElementById('datePicker').value || todayBangkok();
-      const res = await fetch(`${WEBHOOK_URL}?scope=admin&date=${encodeURIComponent(dateVal)}`);
+      const res = await fetch(`${WEBHOOK_URL}?scope=admin&adminPin=${encodeURIComponent(adminPin)}&date=${encodeURIComponent(dateVal)}`);
       const data = await res.json();
       allOrders = data.orders || [];
-      const hr = await fetch(`${WEBHOOK_URL}?source=history&date=${encodeURIComponent(dateVal)}`);
+      const hr = await fetch(`${WEBHOOK_URL}?scope=admin&adminPin=${encodeURIComponent(adminPin)}&source=history&date=${encodeURIComponent(dateVal)}`);
       const hd = await hr.json();
       completedToday = hd.orders || [];
       render();
@@ -115,7 +109,7 @@
         method: 'POST',
         mode: 'no-cors',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'updateStatus', orderId, status, errorReason }),
+        body: JSON.stringify({ action: 'updateStatus', adminPin, orderId, status, errorReason }),
       });
       closeSlipModal();
       setTimeout(loadOrders, 1200);
@@ -129,8 +123,8 @@
       document.getElementById('modalOrderMeta').textContent = `${order.orderId} • ${order.status}`;
       document.getElementById('modalCustomerText').textContent = `${order.customerName} (${order.customerPhone})`;
       document.getElementById('modalAmountText').textContent = `ยอดรวม ${order.grandTotal} บาท`;
-      document.getElementById('modalFakeReasonInput').value = order.errorReason || 'สลิปปลอม';
 
+      document.getElementById('modalFakeReasonInput').value = order.errorReason || 'สลิปไม่ถูกต้อง กรุณาส่งใหม่';
       const img = document.getElementById('modalSlipImg');
       const empty = document.getElementById('modalSlipEmpty');
       const previewUrl = toPreviewUrl(order.slipUrl);
@@ -213,8 +207,21 @@
         </div>`).join('') : '<div class="bg-white rounded-2xl p-6 text-center text-xs text-stone-400">ยังไม่มีออเดอร์ที่ส่งสำเร็จวันนี้</div>';
     }
 
+    async function saveAdminSettings(manualClosed, disabledIds) {
+      await fetch(WEBHOOK_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminSettings',adminPin,manualClosed,menuDisabledIds:disabledIds??adminSettings.menuDisabledIds})});
+      setTimeout(loadAdminSettings,1000);
+    }
+    async function loadAdminSettings(){
+      try{const r=await fetch(`${WEBHOOK_URL}?scope=admin&adminPin=${encodeURIComponent(adminPin)}`);const j=await r.json();if(!j.ok){document.getElementById('adminLoginError').textContent=j.error||'รหัสไม่ถูกต้อง';sessionStorage.removeItem('DOOYONG_ADMIN_PIN');adminPin='';document.getElementById('adminLogin').classList.remove('hidden');return;}adminSettings=j.settings||adminSettings;document.getElementById('storeStateLabel').textContent=j.store?.open?'ร้านเปิดรับออเดอร์':'ร้านปิดรับออเดอร์';document.getElementById('menuControlList').innerHTML=MENU_CATALOG.map(m=>`<label class="flex items-center gap-2 text-xs bg-slate-50 border rounded-lg p-2"><input type="checkbox" data-menu-id="${m.id}" ${adminSettings.menuDisabledIds.includes(m.id)?'checked':''}>${m.name}</label>`).join('');}catch(e){document.getElementById('adminLoginError').textContent='เชื่อมต่อระบบไม่ได้';}
+    }
+    function startAdmin(){document.getElementById('adminLogin').classList.add('hidden');loadAdminSettings();loadOrders();}
     document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('datePicker').value = todayBangkok();
+      document.getElementById('adminLoginBtn').onclick = async () => { adminPin=document.getElementById('adminPinInput').value.trim(); await loadAdminSettings(); if(adminSettings && adminPin){ const r=await fetch(`${WEBHOOK_URL}?scope=admin&adminPin=${encodeURIComponent(adminPin)}`); const j=await r.json(); if(j.ok){sessionStorage.setItem('DOOYONG_ADMIN_PIN',adminPin);startAdmin();} } };
+      document.getElementById('adminPinInput').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('adminLoginBtn').click()});
+      document.getElementById('storeCloseBtn').onclick=()=>saveAdminSettings(true);
+      document.getElementById('storeOpenBtn').onclick=()=>saveAdminSettings(false);
+      document.getElementById('saveMenuSettings').onclick=()=>saveAdminSettings(adminSettings.manualClosed,Array.from(document.querySelectorAll('[data-menu-id]:checked')).map(x=>x.dataset.menuId));
       document.getElementById('reloadBtn').onclick = loadOrders;
       document.getElementById('datePicker').onchange = loadOrders;
       document.getElementById('closeSlipModalBtn').onclick = closeSlipModal;
@@ -224,18 +231,14 @@
         if (!activeSlipOrder) return;
         setStatus(activeSlipOrder.orderId, 'โอนแล้ว', '');
       };
-      document.getElementById('modalMarkFakeBtn').onclick = () => {
-        if (!activeSlipOrder) return;
-        const reason = document.getElementById('modalFakeReasonInput').value.trim() || 'สลิปปลอม';
-        setStatus(activeSlipOrder.orderId, 'ผิดพลาด', reason);
-      };
+      document.getElementById('modalMarkFakeBtn').onclick = () => { if (!activeSlipOrder) return; const reason=document.getElementById('modalFakeReasonInput').value.trim()||'สลิปไม่ถูกต้อง กรุณาส่งใหม่'; setStatus(activeSlipOrder.orderId,'ผิดพลาด',reason); };
 
       document.querySelectorAll('.tab-btn').forEach((b) => (b.onclick = () => {
         currentFilter = b.dataset.status;
         document.querySelectorAll('.tab-btn').forEach((x) => (x.className = `tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold ${x === b ? 'bg-stone-900 text-white' : 'bg-white text-stone-700'}`));
         render();
       }));
-      loadOrders();
+      if(adminPin){startAdmin();} else {document.getElementById("adminLogin").classList.remove("hidden");}
     });
   </script>
 </body>
