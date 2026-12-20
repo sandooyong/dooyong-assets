@@ -28,7 +28,12 @@
     body { font-family: "Noto Sans Thai", "Inter", sans-serif; }
     .leaflet-container { font-family: "Noto Sans Thai", "Inter", sans-serif; z-index: 1; }
   </style>
-<link rel="icon" type="image/png" href="LOGO.png"><style>.bg-stone-900{background-color:#0f172a!important}.bg-stone-800{background-color:#1e293b!important}.bg-amber-400{background-color:#38bdf8!important}.text-amber-200{color:#7dd3fc!important}.border-stone-200{border-color:#cbd5e1!important}</style></head>
+<link rel="icon" type="image/png" href="LOGO.png"><style>.bg-stone-900{background-color:#0f172a!important}.bg-stone-800{background-color:#1e293b!important}.bg-amber-400{background-color:#38bdf8!important}.text-amber-200{color:#7dd3fc!important}.border-stone-200{border-color:#cbd5e1!important}</style><style>
+  .shop-logo-map-marker { background: transparent; border: 0; }
+  .shop-logo-map-marker__ring { display:flex; width:42px; height:42px; box-sizing:border-box; overflow:hidden; align-items:center; justify-content:center; border:3px solid #fff; border-radius:50%; background:#fff; box-shadow:0 2px 9px rgba(0,0,0,.35); }
+  .shop-logo-map-marker__ring img { display:block; width:100%; height:100%; object-fit:cover; border-radius:50%; }
+</style>
+</head>
 <body class="bg-slate-100 text-slate-800 antialiased selection:bg-espresso-200 selection:text-espresso-900">
   <div id="toastBanner" class="fixed top-4 right-4 z-50 hidden max-w-sm w-[calc(100%-2rem)] sm:w-auto">
     <div class="flex items-start gap-3 bg-stone-900 text-white px-4 py-3 rounded-2xl shadow-lg border border-stone-700/80 text-sm">
@@ -341,9 +346,13 @@
       if (!entry) {
         const map = window.L.map(mapEl, { center: [SHOP_CONFIG.lat, SHOP_CONFIG.lng], zoom: 13 });
         window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
-        window.L.circleMarker([SHOP_CONFIG.lat, SHOP_CONFIG.lng], {
-          radius: 8, color: '#4b2f1f', fillColor: '#6f452b', fillOpacity: 0.9, weight: 2
-        }).addTo(map).bindTooltip('ร้าน DOO YONG');
+        const shopLogoIcon = window.L.divIcon({
+          className: 'shop-logo-map-marker',
+          html: '<span class=\"shop-logo-map-marker__ring\"><img src=\"LOGO.png\" alt=\"DOO YONG COFFEE\"></span>',
+          iconSize: [44, 44], iconAnchor: [22, 22], popupAnchor: [0, -22]
+        });
+        window.L.marker([SHOP_CONFIG.lat, SHOP_CONFIG.lng], { icon: shopLogoIcon, keyboard: true, title: 'ร้าน DOO YONG COFFEE' })
+          .addTo(map).bindTooltip('ร้าน DOO YONG COFFEE');
 
         const customerMarker = window.L.marker([SHOP_CONFIG.lat, SHOP_CONFIG.lng], { draggable: true });
         customerMarker.on('dragend', () => {
@@ -941,3 +950,4 @@
     });
   </script>
 </body>
+</html>
