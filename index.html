@@ -90,6 +90,7 @@
       </div>
 
       <div class="flex items-center gap-2 shrink-0">
+        <button id="openHistoryTop" type="button" class="px-2.5 py-2 rounded-xl bg-stone-100 text-stone-700 text-xs font-bold">ประวัติ</button>
         <div id="liffProfileBadge" class="hidden items-center gap-2 bg-stone-100 border border-stone-200/80 rounded-full pl-1.5 pr-3 py-1 max-w-[160px] sm:max-w-[220px]">
           <img id="liffAvatar" src="" alt="โปรไฟล์ LINE" class="w-7 h-7 rounded-full object-cover hidden" />
           <span id="liffAvatarFallback" class="w-7 h-7 rounded-full bg-espresso-800 text-amber-100 text-xs font-bold flex items-center justify-center">L</span>
@@ -140,10 +141,11 @@
         <!-- ประวัติออเดอร์ของฉัน -->
         <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-stone-200/80 space-y-3">
           <div class="flex items-center justify-between">
-            <h2 class="text-base font-bold text-stone-900">ออเดอร์ของฉัน</h2>
+            <h2 class="text-base font-bold text-stone-900">ประวัติการสั่งซื้อ</h2>
+            <button id="toggleHistoryBtn" type="button" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-espresso-50 text-espresso-800 border border-espresso-200">ดูประวัติการสั่งซื้อ</button>
             <span id="myOrdersCount" class="text-xs text-stone-500">0 รายการ</span>
           </div>
-          <div id="myOrdersList" class="space-y-2.5 text-sm text-stone-600">
+          <div id="myOrdersList" class="hidden space-y-2.5 text-sm text-stone-600">
             <p class="text-xs text-stone-400">เปิดผ่าน LINE หรือกรอกเบอร์โทรในตะกร้าเพื่อดูประวัติออเดอร์</p>
           </div>
         </div>
@@ -480,6 +482,7 @@
       const phone = state.customerPhone.trim().replace(/[\s\-()]/g, '');
       if (!name) return { valid: false, message: 'กรุณากรอกชื่อลูกค้าครับ' };
       if (!/^0\d{8,9}$/.test(phone)) return { valid: false, message: 'กรุณากรอกเบอร์โทร 9–10 หลักที่ขึ้นต้นด้วย 0 ครับ' };
+      if (state.deliveryMode === 'delivery' && !state.customerCoords) return { valid: false, message: 'กรุณากด GPS หรือปักหมุดตำแหน่งจัดส่งบนแผนที่ก่อนสั่งครับ' };
       return { valid: true, name, phone };
     }
 
@@ -615,7 +618,7 @@
       const text = document.getElementById('statusBarText');
       const errEl = document.getElementById('statusErrorText');
       if (!orderId) { text.textContent = 'ยังไม่มีออเดอร์ที่กำลังติดตาม'; errEl.classList.add('hidden'); return; }
-      text.textContent = `ออเดอร์ ${orderId} • สถานะ: ${status}`;
+      text.textContent = `ออเดอร์ ${orderId} • สถานะ: ${status === 'ส่งสำเร็จแล้ว' ? 'ส่งสำเร็จแล้ว ✓' : status}`;
       if (status === 'ผิดพลาด' && errorReason) {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0';
         errEl.textContent = `(เหตุผล: ${errorReason})`; errEl.classList.remove('hidden');
@@ -646,20 +649,41 @@
         document.getElementById('myOrdersCount').textContent = `${data.orders.length} รายการ`;
         document.getElementById('myOrdersList').innerHTML = data.orders.length
           ? data.orders.map((o) => `
-              <div class="p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1">
+              <div class="p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2">
                 <div class="flex items-center justify-between gap-2">
                   <span class="font-mono text-xs font-bold text-stone-800">${o.orderId}</span>
-                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' : o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${o.status}</span>
+                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' : o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${o.status === 'ส่งสำเร็จแล้ว' ? 'ส่งสำเร็จแล้ว ✓' : o.status}</span>
                 </div>
                 <p class="text-xs text-stone-700">${o.itemsText}</p>
-                <div class="flex justify-between text-xs text-stone-500">
-                  <span>รวม ${o.grandTotal} บาท</span>
-                  ${o.errorReason ? `<span class="text-rose-600 font-semibold">สาเหตุ: ${o.errorReason}</span>` : ''}
+                <div class="flex justify-between text-xs text-stone-500"><span>รวม ${o.grandTotal} บาท</span><span>${o.createdAt ? new Date(o.createdAt).toLocaleString('th-TH') : ''}</span></div>
+                <div class="flex flex-wrap gap-2">
+                  ${o.slipUrl ? `<a href="${o.slipUrl}" target="_blank" rel="noopener" class="block w-24"><img src="${driveThumb(o.slipUrl)}" alt="สลิป" class="w-24 h-24 object-cover rounded-xl border border-stone-200"/><span class="text-xs font-bold text-sky-700">พรีวิวสลิป</span></a>` : ''}
+                  ${o.slipUrl && o.status !== 'ส่งสำเร็จแล้ว' ? `<button type="button" onclick="editOrderSlip('${o.orderId}',${Number(o.grandTotal)||0})" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">แก้ไขสลิป</button>` : ''}
+                  ${o.proofUrl ? `<a href="${o.proofUrl}" target="_blank" rel="noopener" class="block w-24"><img src="${driveThumb(o.proofUrl)}" alt="หลักฐานการส่ง" class="w-24 h-24 object-cover rounded-xl border border-emerald-200"/><span class="text-xs font-bold text-emerald-700">รูปหลักฐานไรเดอร์</span></a>` : ''}
                 </div>
+                ${o.errorReason ? `<p class="text-xs text-rose-600 font-semibold">สาเหตุ: ${o.errorReason}</p>` : ''}
               </div>
             `).join('')
           : '<p class="text-xs text-stone-400">ยังไม่พบประวัติออเดอร์</p>';
       } catch (_) {}
+    }
+
+    function driveThumb(url) { const m=String(url||'').match(/[?&]id=([\w-]{20,})|\/d\/([\w-]{20,})|([\w-]{25,})/); const id=m&&(m[1]||m[2]||m[3]); return id?`https://drive.google.com/thumbnail?id=${id}&sz=w900`:url; }
+
+    function editOrderSlip(orderId, amount) {
+      const order = state.myOrders.find(o => o.orderId === orderId);
+      if (!order) return;
+      state.lastOrderId = orderId;
+      state.lastOrderTotal = Number(amount || order.grandTotal || 0);
+      state.lastOrderSummary = order.itemsText || '';
+      state.lastSlipFile = null;
+      document.getElementById('qrOrderIdLabel').textContent = orderId + ' • แก้ไขสลิป';
+      document.getElementById('qrPayAmount').textContent = state.lastOrderTotal + ' บาท';
+      document.getElementById('slipFileInput').value = '';
+      document.getElementById('slipPreviewImg').classList.add('hidden');
+      document.getElementById('qrPayImage').classList.add('hidden');
+      document.getElementById('qrPayError').classList.add('hidden');
+      document.getElementById('qrPayModal').classList.remove('hidden');
     }
 
     function renderMenu() {
@@ -872,6 +896,8 @@
         document.getElementById('soundToggleBtn').textContent = state.soundEnabled ? '🔔 เสียง: เปิด' : '🔕 เสียง: ปิด';
       };
       document.getElementById('refreshStatusBtn').onclick = fetchMyOrders;
+      document.getElementById('toggleHistoryBtn').onclick = () => { const box=document.getElementById('myOrdersList'); const show=box.classList.contains('hidden'); box.classList.toggle('hidden',!show); document.getElementById('toggleHistoryBtn').textContent=show?'ซ่อนประวัติ':'ดูประวัติการสั่งซื้อ'; if(show) fetchMyOrders(); };
+      document.getElementById('openHistoryTop').onclick = () => { const box=document.getElementById('myOrdersList'); box.classList.remove('hidden'); document.getElementById('toggleHistoryBtn').textContent='ซ่อนประวัติ'; document.getElementById('myOrdersList').scrollIntoView({behavior:'smooth',block:'center'}); fetchMyOrders(); };
 
       document.getElementById('searchInput').oninput = (e) => { state.searchQuery = e.target.value; renderMenu(); };
       document.querySelectorAll('.category-tab').forEach((tab) => (tab.onclick = () => {
