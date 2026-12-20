@@ -601,8 +601,10 @@
         document.getElementById('qrPayModal').classList.add('hidden');
         updateStatusBar(targetOrderId, verifiedOrder.status || 'รอตรวจสลิป', '');
         fetchMyOrders();
-      } catch (_) {
-        showToast('อัปโหลดสลิปไม่สำเร็จ');
+      } catch (err) {
+        console.error('Slip upload failed:', err);
+        const reason = err && err.message ? err.message : 'ไม่ทราบสาเหตุ';
+        showToast('ส่งสลิปไม่สำเร็จ: ' + reason);
       } finally {
         btn.disabled = false; btn.textContent = 'ส่งสลิปและรอร้านตรวจสอบ';
       }
