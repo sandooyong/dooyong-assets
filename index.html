@@ -201,6 +201,10 @@
             <span class="text-xs font-bold text-stone-800">ระบุจุดรับสินค้า & ระยะทาง</span>
             <button type="button" data-action="use-gps" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-espresso-800 text-white">📍 GPS</button>
           </div>
+          <div class="flex items-center justify-between text-[11px] text-stone-600">
+            <span>แตะแผนที่หรือลากหมุดเพื่อเลือกจุดส่ง</span>
+            <button type="button" data-action="center-map" class="text-espresso-700 font-semibold hover:underline">กลับไปที่ร้าน/หมุด</button>
+          </div>
           <div data-slot="map-canvas" class="w-full h-48 rounded-xl overflow-hidden border border-amber-300/80 bg-stone-100"></div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <input type="text" data-field="customerName" placeholder="ชื่อลูกค้า *" class="w-full px-3 py-2 rounded-xl bg-white border border-stone-200 text-sm" />
@@ -302,6 +306,101 @@
     const mapInstances = new Map();
     let pollTimer = null;
 
+    function calculateHaversineKm(lat1, lon1, lat2, lon2) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function setCustomerLocation(lat, lng, source = 'pin', shouldSyncMaps = true) {
+      const parsedLat = parseFloat(lat);
+      const parsedLng = parseFloat(lng);
+      if (Number.isNaN(parsedLat) || Number.isNaN(parsedLng)) return;
+
+      const km = Math.round(calculateHaversineKm(SHOP_CONFIG.lat, SHOP_CONFIG.lng, parsedLat, parsedLng) * 100) / 100;
+      state.customerCoords = { lat: parsedLat, lng: parsedLng, source };
+      state.distanceKm = String(km);
+
+      const billable = km > SHOP_CONFIG.freeDeliveryKm ? Math.ceil(km - SHOP_CONFIG.freeDeliveryKm) : 0;
+      const feeText = billable > 0 ? `ค่าส่ง ${billable * SHOP_CONFIG.ratePerExtraKm} บาท` : 'ส่งฟรี';
+      const label = source === 'gps' ? 'GPS' : 'หมุดแผนที่';
+      state.distanceStatusText = `${label}: ${km.toFixed(2)} กม. จากร้าน • ${feeText}`;
+      renderAll();
+      if (shouldSyncMaps) syncAllMaps(true);
+    }
+
+    function syncMapElement(mapEl, fitToBoth = false) {
+      if (!mapEl || typeof window.L === 'undefined') return;
+      let entry = mapInstances.get(mapEl);
+      if (!entry) {
+        const map = window.L.map(mapEl, { center: [SHOP_CONFIG.lat, SHOP_CONFIG.lng], zoom: 13 });
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+        window.L.circleMarker([SHOP_CONFIG.lat, SHOP_CONFIG.lng], {
+          radius: 8, color: '#4b2f1f', fillColor: '#6f452b', fillOpacity: 0.9, weight: 2
+        }).addTo(map).bindTooltip('ร้าน DOO YONG');
+
+        const customerMarker = window.L.marker([SHOP_CONFIG.lat, SHOP_CONFIG.lng], { draggable: true });
+        customerMarker.on('dragend', () => {
+          const p = customerMarker.getLatLng();
+          setCustomerLocation(p.lat, p.lng, 'pin', true);
+        });
+        map.on('click', (e) => setCustomerLocation(e.latlng.lat, e.latlng.lng, 'pin', true));
+        const routeLine = window.L.polyline([], { color: '#3c7a47', weight: 3, dashArray: '6, 6' }).addTo(map);
+        entry = { map, customerMarker, routeLine, added: false };
+        mapInstances.set(mapEl, entry);
+      }
+
+      setTimeout(() => entry.map.invalidateSize(), 80);
+      if (state.customerCoords) {
+        const latLng = [state.customerCoords.lat, state.customerCoords.lng];
+        entry.customerMarker.setLatLng(latLng);
+        if (!entry.added) { entry.customerMarker.addTo(entry.map); entry.added = true; }
+        entry.routeLine.setLatLngs([[SHOP_CONFIG.lat, SHOP_CONFIG.lng], latLng]);
+        if (fitToBoth) {
+          entry.map.fitBounds(window.L.latLngBounds([[SHOP_CONFIG.lat, SHOP_CONFIG.lng], latLng]), { padding: [24, 24], maxZoom: 15 });
+        }
+      } else {
+        if (entry.added) { entry.map.removeLayer(entry.customerMarker); entry.added = false; }
+        entry.routeLine.setLatLngs([]);
+        entry.map.setView([SHOP_CONFIG.lat, SHOP_CONFIG.lng], 13);
+      }
+    }
+
+    function syncAllMaps(fitToBoth = false) {
+      document.querySelectorAll('[data-slot="map-canvas"]').forEach((el) => {
+        const box = el.closest('[data-slot="delivery-box"]');
+        if (box && !box.classList.contains('hidden')) syncMapElement(el, fitToBoth);
+      });
+    }
+
+    function requestCurrentLocation() {
+      if (!navigator.geolocation) {
+        state.distanceStatusText = 'เบราว์เซอร์ไม่รองรับ GPS กรุณากรอกระยะทาง (กม.) หรือแตะปักหมุด';
+        showToast('เบราว์เซอร์นี้ไม่รองรับ GPS ครับ');
+        renderAll();
+        return;
+      }
+      state.distanceStatusText = 'กำลังดึงตำแหน่งปัจจุบัน (GPS)...';
+      renderAll();
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setCustomerLocation(pos.coords.latitude, pos.coords.longitude, 'gps', true);
+          showToast('ดึงพิกัด GPS สำเร็จแล้ว');
+        },
+        (err) => {
+          const msg = err && err.code === 1 ? 'ไม่ได้รับอนุญาตสิทธิ์ตำแหน่ง' : (err && err.message) || 'หมดเวลา';
+          state.distanceStatusText = `ดึง GPS ไม่สำเร็จ (${msg}) — แตะแผนที่หรือกรอกระยะทางได้ครับ`;
+          showToast('ดึง GPS ไม่สำเร็จ ตรวจสอบสิทธิ์ตำแหน่งของ LINE/มือถือครับ');
+          renderAll();
+        },
+        { enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 }
+      );
+    }
+
     function playChime() {
       if (!state.soundEnabled) return;
       try {
@@ -313,10 +412,8 @@
         osc.frequency.setValueAtTime(1174.66, ctx.currentTime + 0.12);
         gain.gain.setValueAtTime(0.15, ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.46);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.46);
       } catch (_) {}
     }
 
@@ -339,13 +436,8 @@
       if (!menu) return;
       state.cart.push({
         uid: `${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        id: menu.id,
-        name: menu.name,
-        price: menu.price,
-        qty: 1,
-        isLightRoast: !!menu.isLightRoast,
-        beanTone: menu.isLightRoast ? LIGHT_ROAST_NOTES[0] : '',
-        note: '',
+        id: menu.id, name: menu.name, price: menu.price, qty: 1,
+        isLightRoast: !!menu.isLightRoast, beanTone: menu.isLightRoast ? LIGHT_ROAST_NOTES[0] : '', note: '',
       });
       renderAll();
       showToast(`เพิ่ม "${menu.name}" แล้ว`);
@@ -396,8 +488,7 @@
         const reader = new FileReader();
         reader.onload = () => {
           const res = String(reader.result || '');
-          const base64 = res.includes(',') ? res.split(',')[1] : res;
-          resolve({ base64, mimeType: file.type || 'image/jpeg', fileName: file.name || 'slip.jpg' });
+          resolve({ base64: res.includes(',') ? res.split(',')[1] : res, mimeType: file.type || 'image/jpeg', fileName: file.name || 'slip.jpg' });
         };
         reader.onerror = reject;
         reader.readAsDataURL(file);
@@ -405,23 +496,16 @@
     }
 
     function openQrPayModal({ orderId, grandTotal, summaryText }) {
-      state.lastOrderId = orderId;
-      state.lastOrderTotal = grandTotal;
-      state.lastOrderSummary = summaryText;
-      state.lastSlipFile = null;
-
+      state.lastOrderId = orderId; state.lastOrderTotal = grandTotal; state.lastOrderSummary = summaryText; state.lastSlipFile = null;
       document.getElementById('qrOrderIdLabel').textContent = orderId || 'ออเดอร์ใหม่';
       document.getElementById('qrPayAmount').textContent = `${grandTotal} บาท`;
       document.getElementById('slipFileInput').value = '';
       document.getElementById('slipPreviewImg').classList.add('hidden');
-
       const img = document.getElementById('qrPayImage');
       const err = document.getElementById('qrPayError');
-      err.classList.add('hidden');
-      img.classList.remove('hidden');
+      err.classList.add('hidden'); img.classList.remove('hidden');
       img.onerror = () => { img.classList.add('hidden'); err.classList.remove('hidden'); };
       img.src = SHOP_CONFIG.qrImageUrl;
-
       document.getElementById('qrPayModal').classList.remove('hidden');
     }
 
@@ -437,41 +521,19 @@
 
       const payload = {
         createdAt: new Date().toISOString(),
-        lineUserId: state.lineProfile.userId || '',
-        lineDisplayName: state.lineProfile.displayName || '',
-        linePictureUrl: state.lineProfile.pictureUrl || '',
-        customerName: check.name,
-        customerPhone: check.phone,
+        lineUserId: state.lineProfile.userId || '', lineDisplayName: state.lineProfile.displayName || '', linePictureUrl: state.lineProfile.pictureUrl || '',
+        customerName: check.name, customerPhone: check.phone,
         deliveryMode: state.deliveryMode,
         distanceKm: state.deliveryMode === 'delivery' ? parseFloat(state.distanceKm || 0) : 0,
         customerCoords: state.deliveryMode === 'delivery' ? state.customerCoords : null,
         addressNote: state.deliveryMode === 'delivery' ? state.addressNote.trim() : '',
-        items: state.cart.map((i) => ({
-          id: i.id,
-          name: i.isLightRoast && i.beanTone ? `${i.name} (${i.beanTone})` : i.name,
-          price: i.price,
-          qty: i.qty,
-          note: i.note || '',
-          lineTotal: i.price * i.qty,
-        })),
-        totalQty,
-        subtotal,
-        deliveryFee,
-        grandTotal,
-        summaryText,
+        items: state.cart.map((i) => ({ id: i.id, name: i.isLightRoast && i.beanTone ? `${i.name} (${i.beanTone})` : i.name, price: i.price, qty: i.qty, note: i.note || '', lineTotal: i.price * i.qty })),
+        totalQty, subtotal, deliveryFee, grandTotal, summaryText,
       };
 
-      state.isSubmitting = true;
-      renderAll();
-
+      state.isSubmitting = true; renderAll();
       try {
-        await fetch(SHOP_CONFIG.webhookUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload),
-        });
-
+        await fetch(SHOP_CONFIG.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         state.cart = [];
         document.getElementById('mobileCartDrawer').classList.add('hidden');
         openQrPayModal({ orderId: tempOrderId, grandTotal, summaryText });
@@ -481,8 +543,7 @@
       } catch (_) {
         showToast('ส่งออเดอร์ไม่สำเร็จ ลองใหม่อีกครั้งครับ');
       } finally {
-        state.isSubmitting = false;
-        renderAll();
+        state.isSubmitting = false; renderAll();
       }
     }
 
@@ -490,25 +551,13 @@
       const file = state.lastSlipFile;
       if (!file) return showToast('กรุณาเลือกรูปสลิปก่อนครับ');
       const btn = document.getElementById('uploadSlipBtn');
-      btn.disabled = true;
-      btn.textContent = 'กำลังอัปโหลดสลิป...';
-
+      btn.disabled = true; btn.textContent = 'กำลังอัปโหลดสลิป...';
       try {
         const slip = await fileToBase64(file);
         const latestOrderId = (state.myOrders[0] && state.myOrders[0].orderId) || state.lastOrderId;
         await fetch(SHOP_CONFIG.webhookUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'attachSlip',
-            orderId: latestOrderId,
-            lineUserId: state.lineProfile.userId || '',
-            customerPhone: state.customerPhone.trim(),
-            slipBase64: slip.base64,
-            slipMimeType: slip.mimeType,
-            slipFileName: slip.fileName,
-          }),
+          method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'attachSlip', orderId: latestOrderId, lineUserId: state.lineProfile.userId || '', customerPhone: state.customerPhone.trim(), slipBase64: slip.base64, slipMimeType: slip.mimeType, slipFileName: slip.fileName }),
         });
         showToast('แนบสลิปแล้ว รอร้านตรวจสอบครับ');
         document.getElementById('qrPayModal').classList.add('hidden');
@@ -517,8 +566,7 @@
       } catch (_) {
         showToast('อัปโหลดสลิปไม่สำเร็จ');
       } finally {
-        btn.disabled = false;
-        btn.textContent = 'ส่งสลิปและรอร้านตรวจสอบ';
+        btn.disabled = false; btn.textContent = 'ส่งสลิปและรอร้านตรวจสอบ';
       }
     }
 
@@ -526,22 +574,15 @@
       const dot = document.getElementById('statusDot');
       const text = document.getElementById('statusBarText');
       const errEl = document.getElementById('statusErrorText');
-      if (!orderId) {
-        text.textContent = 'ยังไม่มีออเดอร์ที่กำลังติดตาม';
-        errEl.classList.add('hidden');
-        return;
-      }
+      if (!orderId) { text.textContent = 'ยังไม่มีออเดอร์ที่กำลังติดตาม'; errEl.classList.add('hidden'); return; }
       text.textContent = `ออเดอร์ ${orderId} • สถานะ: ${status}`;
       if (status === 'ผิดพลาด' && errorReason) {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0';
-        errEl.textContent = `(เหตุผล: ${errorReason})`;
-        errEl.classList.remove('hidden');
+        errEl.textContent = `(เหตุผล: ${errorReason})`; errEl.classList.remove('hidden');
       } else if (status === 'ส่งสำเร็จแล้ว') {
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
-        errEl.classList.add('hidden');
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0'; errEl.classList.add('hidden');
       } else {
-        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
-        errEl.classList.add('hidden');
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0'; errEl.classList.add('hidden');
       }
     }
 
@@ -549,13 +590,10 @@
       const uid = state.lineProfile.userId;
       const phone = state.customerPhone.trim();
       if (!uid && !phone) return;
-
       try {
-        const url = `${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(uid)}&phone=${encodeURIComponent(phone)}`;
-        const res = await fetch(url);
+        const res = await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(uid)}&phone=${encodeURIComponent(phone)}`);
         const data = await res.json();
         if (!data.ok || !Array.isArray(data.orders)) return;
-
         state.myOrders = data.orders;
         let changed = false;
         data.orders.forEach((o) => {
@@ -563,25 +601,15 @@
           if (prev && prev !== o.status) changed = true;
           state.lastKnownStatuses[o.orderId] = o.status;
         });
-        if (changed) {
-          playChime();
-          showToast('สถานะออเดอร์ของคุณอัปเดตแล้ว!');
-        }
-
-        const top = data.orders[0];
-        if (top) updateStatusBar(top.orderId, top.status, top.errorReason);
-
+        if (changed) { playChime(); showToast('สถานะออเดอร์ของคุณอัปเดตแล้ว!'); }
+        if (data.orders[0]) updateStatusBar(data.orders[0].orderId, data.orders[0].status, data.orders[0].errorReason);
         document.getElementById('myOrdersCount').textContent = `${data.orders.length} รายการ`;
         document.getElementById('myOrdersList').innerHTML = data.orders.length
           ? data.orders.map((o) => `
               <div class="p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-1">
                 <div class="flex items-center justify-between gap-2">
                   <span class="font-mono text-xs font-bold text-stone-800">${o.orderId}</span>
-                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${
-                    o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' :
-                    o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' :
-                    'bg-amber-100 text-amber-800'
-                  }">${o.status}</span>
+                  <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' : o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${o.status}</span>
                 </div>
                 <p class="text-xs text-stone-700">${o.itemsText}</p>
                 <div class="flex justify-between text-xs text-stone-500">
@@ -621,7 +649,7 @@
         `;
       }).join('');
 
-      document.querySelectorAll('[data-add-id]').forEach((b) => b.onclick = () => addToCart(b.dataset.addId));
+      document.querySelectorAll('[data-add-id]').forEach((b) => (b.onclick = () => addToCart(b.dataset.addId)));
     }
 
     function populateCartPanel(panelEl) {
@@ -661,7 +689,7 @@
                   `).join('')}
                 </div>
               ` : ''}
-              <input type="text" data-note-uid="${item.uid}" value="${item.note || ''}" placeholder="ระบุเพิ่มเติม เช่น หวานน้อย, ไม่น้ำแข็ง..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs" />
+              <input type="text" data-item-uid="${item.uid}" data-note-uid="${item.uid}" value="${item.note || ''}" placeholder="ระบุเพิ่มเติม เช่น หวานน้อย, ไม่น้ำแข็ง..." class="w-full px-2.5 py-1.5 rounded-lg bg-white border border-stone-200 text-xs" />
             </div>
           `).join('')
         : '<div class="py-6 text-center text-xs text-stone-400 border border-dashed rounded-xl">ตะกร้าว่างเปล่า</div>';
@@ -669,7 +697,11 @@
       panelEl.querySelectorAll('.delivery-mode-btn').forEach((btn) => {
         const active = btn.dataset.deliveryMode === state.deliveryMode;
         btn.className = `delivery-mode-btn py-2.5 px-3 rounded-xl text-sm font-semibold border ${active ? 'bg-espresso-800 text-white border-espresso-800' : 'bg-white text-stone-700'}`;
-        btn.onclick = () => { state.deliveryMode = btn.dataset.deliveryMode; renderAll(); };
+        btn.onclick = () => {
+          state.deliveryMode = btn.dataset.deliveryMode;
+          renderAll();
+          if (state.deliveryMode === 'delivery') setTimeout(() => syncAllMaps(true), 120);
+        };
       });
 
       const delBox = panelEl.querySelector('[data-slot="delivery-box"]');
@@ -684,6 +716,9 @@
         delBox.querySelector('[data-field="distanceKm"]').value = state.distanceKm;
         delBox.querySelector('[data-field="addressNote"]').value = state.addressNote;
         delBox.querySelector('[data-slot="distance-status"]').textContent = state.distanceStatusText;
+        delBox.querySelector('[data-action="use-gps"]').onclick = requestCurrentLocation;
+        delBox.querySelector('[data-action="center-map"]').onclick = () => syncAllMaps(true);
+        syncMapElement(delBox.querySelector('[data-slot="map-canvas"]'), false);
       }
 
       panelEl.querySelector('[data-slot="subtotal"]').textContent = `${subtotal} บาท`;
@@ -701,30 +736,30 @@
         try { await navigator.clipboard.writeText(buildOrderSummaryText()); showToast('คัดลอกแล้ว'); } catch (_) {}
       };
 
-      panelEl.querySelectorAll('[data-qty-uid]').forEach((b) => b.onclick = () => {
+      panelEl.querySelectorAll('[data-qty-uid]').forEach((b) => (b.onclick = () => {
         const it = state.cart.find((x) => x.uid === b.dataset.qtyUid);
         if (!it) return;
         it.qty += parseInt(b.dataset.delta, 10);
         if (it.qty <= 0) state.cart = state.cart.filter((x) => x.uid !== it.uid);
         renderAll();
-      });
+      }));
 
-      panelEl.querySelectorAll('[data-rem-uid]').forEach((b) => b.onclick = () => {
+      panelEl.querySelectorAll('[data-rem-uid]').forEach((b) => (b.onclick = () => {
         state.cart = state.cart.filter((x) => x.uid !== b.dataset.remUid);
         renderAll();
-      });
+      }));
 
-      panelEl.querySelectorAll('[data-bean-uid]').forEach((b) => b.onclick = () => {
+      panelEl.querySelectorAll('[data-bean-uid]').forEach((b) => (b.onclick = () => {
         const it = state.cart.find((x) => x.uid === b.dataset.beanUid);
         if (it) { it.beanTone = b.dataset.tone; renderAll(); }
-      });
+      }));
 
-      panelEl.querySelectorAll('[data-note-uid]').forEach((inp) => inp.oninput = () => {
+      panelEl.querySelectorAll('[data-note-uid]').forEach((inp) => (inp.oninput = () => {
         const it = state.cart.find((x) => x.uid === inp.dataset.noteUid);
         if (it) { it.note = inp.value; panelEl.querySelector('[data-slot="summary-preview"]').value = buildOrderSummaryText(); }
-      });
+      }));
 
-      activeBox.querySelectorAll('[data-field]').forEach((inp) => inp.oninput = () => {
+      activeBox.querySelectorAll('[data-field]').forEach((inp) => (inp.oninput = () => {
         const k = inp.dataset.field;
         if (k === 'customerName') state.customerName = inp.value;
         else if (k === 'customerPhone') state.customerPhone = inp.value;
@@ -735,7 +770,7 @@
         panelEl.querySelector('[data-slot="delivery-fee"]').textContent = `${t.deliveryFee} บาท`;
         panelEl.querySelector('[data-slot="grand-total"]').textContent = `${t.grandTotal} บาท`;
         panelEl.querySelector('[data-slot="summary-preview"]').value = buildOrderSummaryText();
-      });
+      }));
 
       if (activeField && activeBox.querySelector(`[data-field="${activeField}"]`)) {
         const el = activeBox.querySelector(`[data-field="${activeField}"]`);
@@ -799,14 +834,18 @@
       document.getElementById('refreshStatusBtn').onclick = fetchMyOrders;
 
       document.getElementById('searchInput').oninput = (e) => { state.searchQuery = e.target.value; renderMenu(); };
-      document.querySelectorAll('.category-tab').forEach((tab) => tab.onclick = () => {
+      document.querySelectorAll('.category-tab').forEach((tab) => (tab.onclick = () => {
         state.selectedCategory = tab.dataset.category;
-        document.querySelectorAll('.category-tab').forEach((t) => t.className = `category-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold ${t === tab ? 'bg-espresso-800 text-white' : 'bg-stone-100 text-stone-700'}`);
+        document.querySelectorAll('.category-tab').forEach((t) => (t.className = `category-tab px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold ${t === tab ? 'bg-espresso-800 text-white' : 'bg-stone-100 text-stone-700'}`));
         renderMenu();
-      });
+      }));
 
-      document.getElementById('openCartBtn').onclick = () => document.getElementById('mobileCartDrawer').classList.remove('hidden');
-      document.getElementById('mobileBarOpenBtn').onclick = () => document.getElementById('mobileCartDrawer').classList.remove('hidden');
+      const openDrawer = () => {
+        document.getElementById('mobileCartDrawer').classList.remove('hidden');
+        if (state.deliveryMode === 'delivery') setTimeout(() => syncAllMaps(true), 120);
+      };
+      document.getElementById('openCartBtn').onclick = openDrawer;
+      document.getElementById('mobileBarOpenBtn').onclick = openDrawer;
       document.getElementById('closeCartBtn').onclick = () => document.getElementById('mobileCartDrawer').classList.add('hidden');
       document.getElementById('mobileCartBackdrop').onclick = () => document.getElementById('mobileCartDrawer').classList.add('hidden');
 
