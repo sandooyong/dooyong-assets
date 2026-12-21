@@ -10,15 +10,15 @@
 <link rel="icon" type="image/png" href="LOGO.png"><style>.bg-stone-900{background-color:#0f172a!important}.bg-amber-400{background-color:#38bdf8!important}.bg-emerald-600{background-color:#2563eb!important}.text-amber-200{color:#7dd3fc!important}</style></head>
 <body class="bg-slate-100 text-slate-800 min-h-screen">
   <div id="adminLogin" class="fixed inset-0 z-[100] bg-slate-950 flex items-center justify-center p-4"><div class="bg-white rounded-3xl p-6 w-full max-w-sm space-y-4"><div class="flex justify-center"><img src="LOGO.png" class="w-16 h-16 rounded-full object-cover border-2 border-slate-200" alt="DOO YONG"></div><h2 class="text-xl font-bold text-center">เข้าสู่ระบบแอดมิน</h2><input id="adminPinInput" type="password" autocomplete="current-password" placeholder="รหัสแอดมิน" class="w-full border rounded-xl px-4 py-3"><button id="adminLoginBtn" class="w-full bg-blue-700 text-white rounded-xl py-3 font-bold">เข้าสู่ระบบ</button><p id="adminLoginError" class="text-xs text-rose-600"></p></div></div>
-  <header class="sticky top-0 z-20 bg-stone-900 text-white px-4 sm:px-6 h-16 flex items-center justify-between">
-    <div>
-      <h1 class="text-base sm:text-lg font-bold">แผงแอดมิน DOO YONG</h1>
-      <p id="summaryStats" class="text-xs text-amber-200">กำลังโหลด...</p>
+  <header class="sticky top-0 z-20 bg-stone-900 text-white px-4 sm:px-6 py-3 sm:py-0 min-h-16 sm:h-16 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 shadow-md">
+    <div class="min-w-0">
+      <h1 class="text-base sm:text-lg font-bold leading-tight whitespace-nowrap">แผงแอดมิน DOO YONG</h1>
+      <p id="summaryStats" class="text-xs text-amber-200 mt-1">กำลังโหลด...</p>
     </div>
-    <div class="flex items-center gap-2">
-      <a href="rider.html" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">หน้าไรเดอร์</a>
-      <input id="datePicker" type="date" class="px-2.5 py-1.5 rounded-xl bg-stone-800 text-white text-xs border border-stone-700" />
-      <button id="reloadBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-stone-900 text-xs font-bold">รีเฟรช</button>
+    <div class="w-full sm:w-auto flex flex-wrap items-center gap-2">
+      <a href="rider.html" class="shrink-0 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold text-center">หน้าไรเดอร์</a>
+      <input id="datePicker" type="date" class="flex-1 min-w-[130px] sm:flex-none px-2.5 py-2 rounded-xl bg-stone-800 text-white text-xs border border-stone-700" />
+      <button id="reloadBtn" type="button" class="shrink-0 px-3.5 py-2 rounded-xl bg-amber-400 text-stone-900 text-xs font-bold">รีเฟรช</button>
     </div>
   </header>
 
