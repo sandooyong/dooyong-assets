@@ -255,3 +255,13 @@
       };
       document.getElementById('modalMarkFakeBtn').onclick = () => { if (!activeSlipOrder) return; const reason=document.getElementById('modalFakeReasonInput').value.trim()||'สลิปไม่ถูกต้อง กรุณาส่งใหม่'; setStatus(activeSlipOrder.orderId,'ผิดพลาด',reason,document.getElementById('modalMarkFakeBtn')); };
 
+      document.querySelectorAll('.tab-btn').forEach((b) => (b.onclick = () => {
+        currentFilter = b.dataset.status;
+        document.querySelectorAll('.tab-btn').forEach((x) => (x.className = `tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold ${x === b ? 'bg-stone-900 text-white' : 'bg-white text-stone-700'}`));
+        render();
+      }));
+      if(adminToken){startAdmin();} else {document.getElementById("adminLogin").classList.remove("hidden");}
+    });
+  </script>
+</body>
+</html>
