@@ -570,25 +570,48 @@
       };
 
       state.isSubmitting = true; renderAll();
-      rememberLocalOrder(tempOrderId);
       try {
-        await fetch(SHOP_CONFIG.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
-        let savedOrder = false;
-        for (let attempt=0; attempt<12; attempt++) {
-          await new Promise(resolve=>setTimeout(resolve,1000));
-          const verify=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(state.lineProfile.userId||'')}&idToken=${encodeURIComponent(state.lineProfile.idToken||'')}&phone=${encodeURIComponent(check.phone)}&orderId=${encodeURIComponent(tempOrderId)}`);
-          const verifyJson=await verify.json();
-          if ((verifyJson.orders||[]).some(o=>o.orderId===tempOrderId)) { savedOrder=true; break; }
+        rememberLocalOrder(tempOrderId);
+        // ส่งเป็น text/plain เพื่อไม่ให้ browser ยิง CORS preflight ไปยัง Apps Script
+        const postBody = JSON.stringify(payload);
+        try {
+          await fetch(SHOP_CONFIG.webhookUrl, {
+            method: 'POST', mode: 'no-cors', redirect: 'follow', cache: 'no-store',
+            headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: postBody
+          });
+        } catch (postError) {
+          // สำรองกรณี fetch ถูก WebView ปฏิเสธ
+          if (!navigator.sendBeacon || !navigator.sendBeacon(
+            SHOP_CONFIG.webhookUrl,
+            new Blob([postBody], { type: 'text/plain;charset=UTF-8' })
+          )) throw postError;
         }
-        if (!savedOrder) throw new Error('ระบบไม่ยืนยันการบันทึกออเดอร์ ตรวจสอบว่าร้านยังเปิดและอยู่ในระยะจัดส่ง 20 กม.');
+        let savedOrder = false;
+        let lastVerifyError = null;
+        for (let attempt=0; attempt<15; attempt++) {
+          await new Promise(resolve=>setTimeout(resolve,1000));
+          try {
+            const verifyUrl = `${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(state.lineProfile.userId||'')}&idToken=${encodeURIComponent(state.lineProfile.idToken||'')}&phone=${encodeURIComponent(check.phone)}&orderId=${encodeURIComponent(tempOrderId)}&_=${Date.now()}`;
+            const verify = await fetch(verifyUrl, { method: 'GET', cache: 'no-store' });
+            if (!verify.ok) throw new Error(`ตรวจสอบออเดอร์ไม่ได้ (HTTP ${verify.status})`);
+            const verifyJson = await verify.json();
+            if ((verifyJson.orders||[]).some(o=>o.orderId===tempOrderId)) { savedOrder=true; break; }
+            if (verifyJson.ok === false && verifyJson.error) lastVerifyError = verifyJson.error;
+          } catch (verifyError) { lastVerifyError = verifyError; }
+        }
+        if (!savedOrder) {
+          const detail = lastVerifyError && lastVerifyError.message ? ` (${lastVerifyError.message})` : '';
+          throw new Error(`ระบบยังไม่พบออเดอร์ที่ส่งไป กรุณาตรวจสอบการเชื่อมต่อ LINE/Apps Script${detail}`);
+        }
         state.cart = [];
         document.getElementById('mobileCartDrawer').classList.add('hidden');
         openQrPayModal({ orderId: tempOrderId, grandTotal, summaryText });
         updateStatusBar(tempOrderId, 'รอชำระเงิน / แนบสลิป', '');
         showToast('บันทึกออเดอร์แล้ว กรุณาสแกน QR และแนบสลิป');
         setTimeout(fetchMyOrders, 2000);
-      } catch (_) {
-        showToast('ส่งออเดอร์ไม่สำเร็จ ลองใหม่อีกครั้งครับ');
+      } catch (err) {
+        console.error('Order submission failed:', err);
+        showToast(err && err.message ? err.message : 'ส่งออเดอร์ไม่สำเร็จ กรุณาลองใหม่ครับ');
       } finally {
         state.isSubmitting = false; renderAll();
       }
@@ -894,7 +917,9 @@
         await window.liff.init({ liffId: SHOP_CONFIG.liffId });
         if (!window.liff.isLoggedIn()) { if (window.liff.isInClient()) window.liff.login(); return; }
         const p = await window.liff.getProfile();
-        state.lineProfile = { userId: p.userId || '', displayName: p.displayName || '', pictureUrl: p.pictureUrl || '', idToken: window.liff.getIDToken() || '', isLoggedIn: true };
+        const idToken = window.liff.getIDToken() || '';
+        state.lineProfile = { userId: p.userId || '', displayName: p.displayName || '', pictureUrl: p.pictureUrl || '', idToken, isLoggedIn: true };
+        console.info('LIFF ready:', { inClient: window.liff.isInClient(), hasUserId: !!p.userId, hasIdToken: !!idToken });
         if (!state.customerName && p.displayName) state.customerName = p.displayName;
         document.getElementById('liffProfileBadge').classList.remove('hidden');
         document.getElementById('liffProfileBadge').classList.add('inline-flex');
@@ -906,7 +931,11 @@
         }
         renderAll();
         fetchMyOrders();
-      } catch (_) {}
+      } catch (err) {
+        console.error('LIFF initialization failed:', err);
+        const badge = document.getElementById('liffProfileBadge');
+        if (badge) badge.title = 'เชื่อมต่อ LINE ไม่สำเร็จ: ' + (err && err.message ? err.message : String(err));
+      }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
