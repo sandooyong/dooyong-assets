@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="th">
-<head>
+<head><meta name="referrer" content="no-referrer">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>แอดมินยืนยันออเดอร์ — DOO YONG Coffee</title>
@@ -75,10 +75,11 @@
     let currentFilter = 'ทั้งหมด';
     let activeSlipOrder = null;
     let completedToday = [];
-    let adminPin = sessionStorage.getItem('DOOYONG_ADMIN_PIN') || '';
+    let adminToken = sessionStorage.getItem('DOOYONG_ADMIN_TOKEN') || '';
     let adminSettings = {menuDisabledIds:[],manualClosed:false};
-    const MENU_CATALOG = [{id:'espresso-hot',name:'Espresso Shot ร้อน'},{id:'americano-light-hot',name:'Americano คั่วอ่อน ร้อน'},{id:'americano-light-cold',name:'Americano คั่วอ่อน เย็น'},{id:'americano-med-hot',name:'Americano คั่วกลาง ร้อน'},{id:'americano-med-cold',name:'Americano คั่วกลาง เย็น'},{id:'americano-dark-hot',name:'Americano คั่วเข้ม ร้อน'},{id:'americano-dark-cold',name:'Americano คั่วเข้ม เย็น'},{id:'americano-hot',name:'Americano ร้อน'},{id:'americano-cold',name:'Americano เย็น'},{id:'latte-hot',name:'Latte ร้อน'},{id:'latte-cold',name:'Latte เย็น'},{id:'cappuccino-hot',name:'Cappuccino ร้อน'},{id:'cappuccino-cold',name:'Cappuccino เย็น'},{id:'es-yen-cold',name:'Es-Yen เย็น'},{id:'mocha-hot',name:'Mocha ร้อน'},{id:'mocha-cold',name:'Mocha เย็น'},{id:'orange-americano-cold',name:'Orange Americano เย็น'},{id:'thai-tea-hot',name:'Thai Tea ร้อน'},{id:'thai-tea-cold',name:'Thai Tea เย็น'},{id:'pure-matcha-hot',name:'Pure Matcha ร้อน'},{id:'pure-matcha-cold',name:'Pure Matcha เย็น'},{id:'matcha-milk-hot',name:'Matcha Milk ร้อน'},{id:'matcha-milk-cold',name:'Matcha Milk เย็น'},{id:'cocoa-hot',name:'Cocoa ร้อน'},{id:'cocoa-cold',name:'Cocoa เย็น'}]
+    const MENU_CATALOG = [{id:'espresso-hot',name:'Espresso Shot ร้อน'},{id:'americano-light-hot',name:'Americano คั่วอ่อน ร้อน'},{id:'americano-light-cold',name:'Americano คั่วอ่อน เย็น'},{id:'americano-med-hot',name:'Americano คั่วกลาง ร้อน'},{id:'americano-med-cold',name:'Americano คั่วกลาง เย็น'},{id:'americano-dark-hot',name:'Americano คั่วเข้ม ร้อน'},{id:'americano-dark-cold',name:'Americano คั่วเข้ม เย็น'},{id:'latte-hot',name:'Latte ร้อน'},{id:'latte-cold',name:'Latte เย็น'},{id:'cappuccino-hot',name:'Cappuccino ร้อน'},{id:'cappuccino-cold',name:'Cappuccino เย็น'},{id:'es-yen-cold',name:'Es-Yen เย็น'},{id:'mocha-hot',name:'Mocha ร้อน'},{id:'mocha-cold',name:'Mocha เย็น'},{id:'orange-americano-cold',name:'Orange Americano เย็น'},{id:'thai-tea-hot',name:'Thai Tea ร้อน'},{id:'thai-tea-cold',name:'Thai Tea เย็น'},{id:'pure-matcha-hot',name:'Pure Matcha ร้อน'},{id:'pure-matcha-cold',name:'Pure Matcha เย็น'},{id:'matcha-milk-hot',name:'Matcha Milk ร้อน'},{id:'matcha-milk-cold',name:'Matcha Milk เย็น'},{id:'cocoa-hot',name:'Cocoa ร้อน'},{id:'cocoa-cold',name:'Cocoa เย็น'}]
 
+    function esc(v){return String(v??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));}
     function todayBangkok() {
       const now = new Date();
       const th = new Date(now.toLocaleString('en-US', { timeZone: 'Asia/Bangkok' }));
@@ -93,32 +94,33 @@
     }
 
 
+    async function protectedMedia(orderId,kind){const u=`${WEBHOOK_URL}?action=media&scope=admin&adminToken=${encodeURIComponent(adminToken)}&orderId=${encodeURIComponent(orderId)}&kind=${encodeURIComponent(kind)}`;const r=await fetch(u),j=await r.json();if(!j.ok)throw new Error(j.error||'เปิดรูปไม่สำเร็จ');return `data:${j.mimeType};base64,${j.base64}`;}
+
+
     async function loadOrders() {
       const dateVal = document.getElementById('datePicker').value || todayBangkok();
-      const res = await fetch(`${WEBHOOK_URL}?scope=admin&adminPin=${encodeURIComponent(adminPin)}&date=${encodeURIComponent(dateVal)}`);
+      const res = await fetch(`${WEBHOOK_URL}?scope=admin&adminToken=${encodeURIComponent(adminToken)}&date=${encodeURIComponent(dateVal)}`);
       const data = await res.json();
       allOrders = data.orders || [];
-      const hr = await fetch(`${WEBHOOK_URL}?scope=admin&adminPin=${encodeURIComponent(adminPin)}&source=history&date=${encodeURIComponent(dateVal)}`);
+      const hr = await fetch(`${WEBHOOK_URL}?scope=admin&adminToken=${encodeURIComponent(adminToken)}&source=history&date=${encodeURIComponent(dateVal)}`);
       const hd = await hr.json();
       completedToday = hd.orders || [];
       render();
     }
 
     async function setStatus(orderId, status, errorReason = '') {
-      await fetch(WEBHOOK_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'updateStatus', adminPin, orderId, status, errorReason }),
-      });
-      closeSlipModal();
-      setTimeout(loadOrders, 1200);
+      await fetch(WEBHOOK_URL, { method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({action:'updateStatus',adminToken,orderId,status,errorReason}) });
+      let confirmed=false;
+      for(let i=0;i<8;i++){ await new Promise(r=>setTimeout(r,700)); await loadOrders(); const found=allOrders.find(o=>o.orderId===orderId)||completedToday.find(o=>o.orderId===orderId); if((status==='ส่งสำเร็จแล้ว'&&completedToday.some(o=>o.orderId===orderId))||(found&&found.status===status)){confirmed=true;break;} }
+      closeSlipModal(); if(!confirmed) alert('ยังไม่ได้รับการยืนยันจากเซิร์ฟเวอร์ กรุณารีเฟรชและตรวจสอบสถานะอีกครั้ง');
     }
 
     function openSlipModal(orderId) {
-      const order = allOrders.find((o) => o.orderId === orderId);
+      document.getElementById('modalFakeReasonInput').parentElement.classList.remove('hidden'); document.getElementById('modalMarkFakeBtn').classList.remove('hidden'); document.getElementById('modalMarkRealBtn').classList.remove('hidden'); document.querySelector('#slipPreviewModal h2').textContent='พรีวิวสลิปโอนเงิน';
+      const order = allOrders.find((o) => o.orderId === orderId) || completedToday.find((o) => o.orderId === orderId);
       if (!order) return;
       activeSlipOrder = order;
+      if(order.status==='ส่งสำเร็จแล้ว'){document.getElementById('modalFakeReasonInput').parentElement.classList.add('hidden');document.getElementById('modalMarkFakeBtn').classList.add('hidden');document.getElementById('modalMarkRealBtn').classList.add('hidden');}
 
       document.getElementById('modalOrderMeta').textContent = `${order.orderId} • ${order.status}`;
       document.getElementById('modalCustomerText').textContent = `${order.customerName} (${order.customerPhone})`;
@@ -127,17 +129,9 @@
       document.getElementById('modalFakeReasonInput').value = order.errorReason || 'สลิปไม่ถูกต้อง กรุณาส่งใหม่';
       const img = document.getElementById('modalSlipImg');
       const empty = document.getElementById('modalSlipEmpty');
-      const previewUrl = toPreviewUrl(order.slipUrl);
-
-      if (previewUrl) {
-        img.src = previewUrl;
-        img.classList.remove('hidden');
-        empty.classList.add('hidden');
-        img.onerror = () => {
-          img.classList.add('hidden');
-          empty.textContent = 'โหลดรูปสลิปไม่สำเร็จ ลองเปิดในแท็บใหม่จากชีต';
-          empty.classList.remove('hidden');
-        };
+      if (order.slipUrl) {
+        img.src = ''; img.classList.remove('hidden'); empty.textContent = 'กำลังโหลดรูปสลิปแบบส่วนตัว...'; empty.classList.remove('hidden');
+        protectedMedia(order.orderId, 'slip').then(src => { img.src=src; empty.classList.add('hidden'); }).catch(err => { img.classList.add('hidden'); empty.textContent=err.message; empty.classList.remove('hidden'); });
       } else {
         img.classList.add('hidden');
         empty.textContent = 'ยังไม่มีไฟล์สลิปในออเดอร์นี้';
@@ -147,6 +141,21 @@
       document.getElementById('slipPreviewModal').classList.remove('hidden');
     }
 
+    async function openProofImage(orderId) {
+      const order = allOrders.find(o=>o.orderId===orderId) || completedToday.find(o=>o.orderId===orderId);
+      if (!order || !order.proofUrl) return;
+      document.querySelector('#slipPreviewModal h2').textContent='รูปหลักฐานการส่ง'; document.getElementById('modalOrderMeta').textContent = `${order.orderId} • หลักฐานการส่ง`;
+      document.getElementById('modalCustomerText').textContent = `${order.customerName} (${order.customerPhone})`;
+      document.getElementById('modalAmountText').textContent = `ยอดรวม ${order.grandTotal} บาท`;
+      document.getElementById('modalFakeReasonInput').parentElement.classList.add('hidden');
+      document.getElementById('modalMarkFakeBtn').classList.add('hidden');
+      document.getElementById('modalMarkRealBtn').classList.add('hidden');
+      const img=document.getElementById('modalSlipImg'),empty=document.getElementById('modalSlipEmpty');
+      img.src=''; img.classList.remove('hidden'); empty.textContent='กำลังโหลดรูปหลักฐาน...'; empty.classList.remove('hidden');
+      document.getElementById('slipPreviewModal').classList.remove('hidden');
+      try { img.src=await protectedMedia(orderId,'proof'); empty.classList.add('hidden'); }
+      catch(e){img.classList.add('hidden');empty.textContent=e.message;}
+    }
     function closeSlipModal() {
       activeSlipOrder = null;
       document.getElementById('slipPreviewModal').classList.add('hidden');
@@ -162,9 +171,9 @@
             <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200 space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div>
-                  <span class="font-mono text-xs font-bold text-stone-900">${o.orderId}</span>
-                  <p class="text-sm font-bold text-stone-800">${o.customerName} (${o.customerPhone})</p>
-                  <p class="text-xs text-stone-500">${o.deliveryMode === 'delivery' ? `จัดส่ง ${o.distanceKm} กม. • ${o.addressNote || '-'}` : 'รับหน้าร้าน'}</p>
+                  <span class="font-mono text-xs font-bold text-stone-900">${esc(o.orderId)}</span>
+                  <p class="text-sm font-bold text-stone-800">${esc(o.customerName)} (${esc(o.customerPhone)})</p>
+                  <p class="text-xs text-stone-500">${o.deliveryMode === 'delivery' ? `จัดส่ง ${o.distanceKm} กม. • ${esc(o.addressNote || '-')}` : 'รับหน้าร้าน'}</p>
                   ${o.customerLat && o.customerLng ? `<a class="text-xs text-sky-700 underline" target="_blank" href="https://www.google.com/maps?q=${o.customerLat},${o.customerLng}">เปิดพิกัดลูกค้าในแผนที่</a>` : '<p class="text-xs text-rose-500">ไม่มีพิกัด GPS</p>'}
                 </div>
                 <span class="text-xs font-bold px-2.5 py-1 rounded-full ${
@@ -172,25 +181,25 @@
                   o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' :
                   o.status === 'โอนแล้ว' ? 'bg-sky-100 text-sky-700' :
                   'bg-amber-100 text-amber-800'
-                }">${o.status}</span>
+                }">${esc(o.status)}</span>
               </div>
 
-              <div class="p-2.5 rounded-xl bg-stone-50 text-xs text-stone-800 font-medium">${o.itemsText}</div>
+              <div class="p-2.5 rounded-xl bg-stone-50 text-xs text-stone-800 font-medium">${esc(o.itemsText)}</div>
               <div class="flex items-center justify-between text-sm font-bold">
                 <span>ยอดรวม: ${o.grandTotal} บาท</span>
-                <button type="button" onclick="openSlipModal('${o.orderId}')" class="text-xs px-3 py-1.5 rounded-xl font-bold ${
+                <button type="button" onclick="openSlipModal('${esc(o.orderId)}')" class="text-xs px-3 py-1.5 rounded-xl font-bold ${
                   o.slipUrl ? 'bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100' : 'bg-rose-50 text-rose-600 border border-rose-200'
                 }">
                   ${o.slipUrl ? 'พรีวิวสลิป / ตรวจ' : 'ยังไม่มีสลิป (เปิดดู)'}
                 </button>
               </div>
 
-              ${o.errorReason ? `<p class="text-xs text-rose-600 font-semibold">เหตุผลผิดพลาด: ${o.errorReason}</p>` : ''}
+              ${o.errorReason ? `<p class="text-xs text-rose-600 font-semibold">เหตุผลผิดพลาด: ${esc(o.errorReason)}</p>` : ''}
 
               <div class="pt-1">
-                ${o.status === 'โอนแล้ว' && o.deliveryMode === 'delivery' ? `<button onclick="setStatus('${o.orderId}', 'กำลังส่ง')" class="w-full py-2.5 rounded-xl bg-amber-500 text-stone-950 text-sm font-bold">มอบหมายไรเดอร์ • เริ่มจัดส่ง</button>` : ''}
-                ${o.status === 'โอนแล้ว' && o.deliveryMode !== 'delivery' ? `<button onclick="setStatus('${o.orderId}', 'ส่งสำเร็จแล้ว')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold">ยืนยันลูกค้ารับสินค้าแล้ว</button>` : ''}
-                ${o.status === 'กำลังส่ง' && o.proofUrl ? `<div class="space-y-2"><a target="_blank" href="${o.proofUrl}" class="text-xs text-emerald-700 underline font-bold">ดูรูปหลักฐานจากไรเดอร์</a><button onclick="setStatus('${o.orderId}', 'ส่งสำเร็จแล้ว')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold">ยืนยันส่งสำเร็จแล้ว</button></div>` : ''}
+                ${o.status === 'โอนแล้ว' && o.deliveryMode === 'delivery' ? `<button onclick="setStatus('${esc(o.orderId)}', 'กำลังส่ง')" class="w-full py-2.5 rounded-xl bg-amber-500 text-stone-950 text-sm font-bold">มอบหมายไรเดอร์ • เริ่มจัดส่ง</button>` : ''}
+                ${o.status === 'โอนแล้ว' && o.deliveryMode !== 'delivery' ? `<button onclick="setStatus('${esc(o.orderId)}', 'ส่งสำเร็จแล้ว')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold">ยืนยันลูกค้ารับสินค้าแล้ว</button>` : ''}
+                ${o.status === 'กำลังส่ง' && o.proofUrl ? `<div class="space-y-2"><button type="button" onclick="openProofImage('${esc(o.orderId)}')" class="text-xs text-emerald-700 underline font-bold">ดูรูปหลักฐานจากไรเดอร์</button><button onclick="setStatus('${esc(o.orderId)}', 'ส่งสำเร็จแล้ว')" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold">ยืนยันส่งสำเร็จแล้ว</button></div>` : ''}
                 ${o.status === 'กำลังส่ง' && !o.proofUrl ? `<p class="text-xs text-amber-700 font-semibold bg-amber-50 rounded-xl p-2">มอบหมายให้ไรเดอร์แล้ว • รอรูปหลักฐานการส่ง</p>` : ''}
                 ${o.status === 'รอชำระเงิน' ? `<p class="text-xs text-stone-500">รอลูกค้าแนบสลิป</p>` : ''}
               </div>
@@ -200,24 +209,27 @@
       document.getElementById('historyCount').textContent = `${completedToday.length} รายการ`;
       document.getElementById('historyList').innerHTML = completedToday.length ? completedToday.map(o => `
         <div class="bg-white border border-emerald-200 rounded-2xl p-3 space-y-2">
-          <div class="flex justify-between gap-2"><span class="font-mono text-xs font-bold">${o.orderId}</span><span class="text-xs font-bold text-emerald-700">ส่งสำเร็จแล้ว ✓</span></div>
-          <p class="text-sm font-bold">${o.customerName} • ${o.customerPhone}</p><p class="text-xs text-stone-600">${o.itemsText}</p>
+          <div class="flex justify-between gap-2"><span class="font-mono text-xs font-bold">${esc(o.orderId)}</span><span class="text-xs font-bold text-emerald-700">ส่งสำเร็จแล้ว ✓</span></div>
+          <p class="text-sm font-bold">${esc(o.customerName)} • ${esc(o.customerPhone)}</p><p class="text-xs text-stone-600">${esc(o.itemsText)}</p>
           <p class="text-xs font-bold">${o.grandTotal} บาท</p>
-          <div class="flex gap-2">${o.slipUrl ? `<a target="_blank" href="${o.slipUrl}" class="text-xs text-sky-700 underline">ดูสลิป</a>` : ''}${o.proofUrl ? `<a target="_blank" href="${o.proofUrl}" class="text-xs text-emerald-700 underline">ดูรูปหลักฐาน</a>` : ''}</div>
+          <div class="flex gap-2">${o.slipUrl ? `<button type="button" onclick="openSlipModal('${esc(o.orderId)}')" class="text-xs text-sky-700 underline">ดูสลิป</button>` : ''}${o.proofUrl ? `<button type="button" onclick="openProofImage('${esc(o.orderId)}')" class="text-xs text-emerald-700 underline">ดูรูปหลักฐาน</button>` : ''}</div>
         </div>`).join('') : '<div class="bg-white rounded-2xl p-6 text-center text-xs text-stone-400">ยังไม่มีออเดอร์ที่ส่งสำเร็จวันนี้</div>';
     }
 
     async function saveAdminSettings(manualClosed, disabledIds) {
-      await fetch(WEBHOOK_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminSettings',adminPin,manualClosed,menuDisabledIds:disabledIds??adminSettings.menuDisabledIds})});
-      setTimeout(loadAdminSettings,1000);
+      const expectedIds=disabledIds??adminSettings.menuDisabledIds;
+      await fetch(WEBHOOK_URL,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'adminSettings',adminToken,manualClosed,menuDisabledIds:expectedIds})});
+      let confirmed=false;
+      for(let i=0;i<8;i++){await new Promise(r=>setTimeout(r,700));try{const r=await fetch(`${WEBHOOK_URL}?scope=admin&adminToken=${encodeURIComponent(adminToken)}`),j=await r.json();if(j.ok&&j.settings.manualClosed===manualClosed&&JSON.stringify([...j.settings.menuDisabledIds].sort())===JSON.stringify([...expectedIds].sort())){confirmed=true;break;}}catch(e){}}
+      await loadAdminSettings(); if(!confirmed)alert('ยังไม่ได้รับการยืนยันการบันทึก กรุณารีเฟรชและตรวจสอบอีกครั้ง');
     }
     async function loadAdminSettings(){
-      try{const r=await fetch(`${WEBHOOK_URL}?scope=admin&adminPin=${encodeURIComponent(adminPin)}`);const j=await r.json();if(!j.ok){document.getElementById('adminLoginError').textContent=j.error||'รหัสไม่ถูกต้อง';sessionStorage.removeItem('DOOYONG_ADMIN_PIN');adminPin='';document.getElementById('adminLogin').classList.remove('hidden');return;}adminSettings=j.settings||adminSettings;document.getElementById('storeStateLabel').textContent=j.store?.open?'ร้านเปิดรับออเดอร์':'ร้านปิดรับออเดอร์';document.getElementById('menuControlList').innerHTML=MENU_CATALOG.map(m=>`<label class="flex items-center gap-2 text-xs bg-slate-50 border rounded-lg p-2"><input type="checkbox" data-menu-id="${m.id}" ${adminSettings.menuDisabledIds.includes(m.id)?'checked':''}>${m.name}</label>`).join('');}catch(e){document.getElementById('adminLoginError').textContent='เชื่อมต่อระบบไม่ได้';}
+      try{const r=await fetch(`${WEBHOOK_URL}?scope=admin&adminToken=${encodeURIComponent(adminToken)}`);const j=await r.json();if(!j.ok){document.getElementById('adminLoginError').textContent=j.error||'รหัสไม่ถูกต้อง';sessionStorage.removeItem('DOOYONG_ADMIN_TOKEN');adminToken='';document.getElementById('adminLogin').classList.remove('hidden');return;}adminSettings=j.settings||adminSettings;document.getElementById('storeStateLabel').textContent=j.store?.open?'ร้านเปิดรับออเดอร์':'ร้านปิดรับออเดอร์';document.getElementById('menuControlList').innerHTML=MENU_CATALOG.map(m=>`<label class="flex items-center gap-2 text-xs bg-slate-50 border rounded-lg p-2"><input type="checkbox" data-menu-id="${m.id}" ${adminSettings.menuDisabledIds.includes(m.id)?'checked':''}>${m.name}</label>`).join('');}catch(e){document.getElementById('adminLoginError').textContent='เชื่อมต่อระบบไม่ได้';}
     }
     function startAdmin(){document.getElementById('adminLogin').classList.add('hidden');loadAdminSettings();loadOrders();}
     document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('datePicker').value = todayBangkok();
-      document.getElementById('adminLoginBtn').onclick = async () => { adminPin=document.getElementById('adminPinInput').value.trim(); await loadAdminSettings(); if(adminSettings && adminPin){ const r=await fetch(`${WEBHOOK_URL}?scope=admin&adminPin=${encodeURIComponent(adminPin)}`); const j=await r.json(); if(j.ok){sessionStorage.setItem('DOOYONG_ADMIN_PIN',adminPin);startAdmin();} } };
+      document.getElementById('adminLoginBtn').onclick = async () => { const pin=document.getElementById('adminPinInput').value.trim(); try { const r=await fetch(`${WEBHOOK_URL}?action=adminLogin&pin=${encodeURIComponent(pin)}`); const j=await r.json(); if(!j.ok||!j.token) throw new Error('รหัสแอดมินไม่ถูกต้อง'); adminToken=j.token; sessionStorage.setItem('DOOYONG_ADMIN_TOKEN',adminToken); document.getElementById('adminLoginError').textContent=''; startAdmin(); } catch(e) { document.getElementById('adminLoginError').textContent=e.message||'เข้าสู่ระบบไม่สำเร็จ'; } };
       document.getElementById('adminPinInput').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('adminLoginBtn').click()});
       document.getElementById('storeCloseBtn').onclick=()=>saveAdminSettings(true);
       document.getElementById('storeOpenBtn').onclick=()=>saveAdminSettings(false);
@@ -238,7 +250,7 @@
         document.querySelectorAll('.tab-btn').forEach((x) => (x.className = `tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold ${x === b ? 'bg-stone-900 text-white' : 'bg-white text-stone-700'}`));
         render();
       }));
-      if(adminPin){startAdmin();} else {document.getElementById("adminLogin").classList.remove("hidden");}
+      if(adminToken){startAdmin();} else {document.getElementById("adminLogin").classList.remove("hidden");}
     });
   </script>
 </body>
