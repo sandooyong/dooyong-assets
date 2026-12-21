@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="th">
-<head>
+<head><meta name="referrer" content="no-referrer">
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DOO YONG Coffee — สั่งเครื่องดื่ม & ติดตามสถานะ</title>
@@ -259,8 +259,6 @@
       { id: 'americano-med-cold', category: 'กาแฟ', name: 'Americano คั่วกลาง เย็น', price: 50, badge: 'คั่วกลาง • เย็น' },
       { id: 'americano-dark-hot', category: 'กาแฟ', name: 'Americano คั่วเข้ม ร้อน', price: 40, badge: 'คั่วเข้ม • ร้อน' },
       { id: 'americano-dark-cold', category: 'กาแฟ', name: 'Americano คั่วเข้ม เย็น', price: 45, badge: 'คั่วเข้ม • เย็น' },
-      { id: 'americano-hot', category: 'กาแฟ', name: 'Americano ร้อน', price: 45, badge: 'ร้อน' },
-      { id: 'americano-cold', category: 'กาแฟ', name: 'Americano เย็น', price: 50, badge: 'เย็น' },
       { id: 'latte-hot', category: 'กาแฟ', name: 'Latte ร้อน', price: 50, badge: 'ร้อน' },
       { id: 'latte-cold', category: 'กาแฟ', name: 'Latte เย็น', price: 55, badge: 'เย็น' },
       { id: 'cappuccino-hot', category: 'กาแฟ', name: 'Cappuccino ร้อน', price: 50, badge: 'ร้อน' },
@@ -279,6 +277,7 @@
       { id: 'cocoa-cold', category: 'ชาและอื่นๆ', name: 'Cocoa เย็น', price: 35, badge: 'เย็น' },
     ];
 
+    function escHtml(v){return String(v??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',"'":'&#39;'}[c]));}
     const SHOP_CONFIG = {
       lat: 8.371476,
       lng: 98.298319,
@@ -310,7 +309,7 @@
       myOrders: [],
       menuDisabledIds: [],
       storeOpen: true,
-      lineProfile: { userId: '', displayName: '', pictureUrl: '', isLoggedIn: false },
+      lineProfile: { userId: '', displayName: '', pictureUrl: '', idToken: '', isLoggedIn: false },
     };
 
     const mapInstances = new Map();
@@ -560,7 +559,7 @@
       const payload = {
         orderId: tempOrderId,
         createdAt: new Date().toISOString(),
-        lineUserId: state.lineProfile.userId || '', lineDisplayName: state.lineProfile.displayName || '', linePictureUrl: state.lineProfile.pictureUrl || '',
+        lineUserId: state.lineProfile.userId || '', lineIdToken: state.lineProfile.idToken || '', lineDisplayName: state.lineProfile.displayName || '', linePictureUrl: state.lineProfile.pictureUrl || '',
         customerName: check.name, customerPhone: check.phone,
         deliveryMode: state.deliveryMode,
         distanceKm: state.deliveryMode === 'delivery' ? parseFloat(state.distanceKm || 0) : 0,
@@ -571,12 +570,13 @@
       };
 
       state.isSubmitting = true; renderAll();
+      rememberLocalOrder(tempOrderId);
       try {
         await fetch(SHOP_CONFIG.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         let savedOrder = false;
         for (let attempt=0; attempt<12; attempt++) {
           await new Promise(resolve=>setTimeout(resolve,1000));
-          const verify=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(state.lineProfile.userId||'')}&phone=${encodeURIComponent(check.phone)}`);
+          const verify=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(state.lineProfile.userId||'')}&idToken=${encodeURIComponent(state.lineProfile.idToken||'')}&phone=${encodeURIComponent(check.phone)}&orderId=${encodeURIComponent(tempOrderId)}`);
           const verifyJson=await verify.json();
           if ((verifyJson.orders||[]).some(o=>o.orderId===tempOrderId)) { savedOrder=true; break; }
         }
@@ -605,7 +605,7 @@
         if (!targetOrderId) throw new Error('ไม่พบเลขออเดอร์สำหรับแนบสลิป');
         await fetch(SHOP_CONFIG.webhookUrl, {
           method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ action: 'attachSlip', orderId: targetOrderId, lineUserId: state.lineProfile.userId || '', customerPhone: state.customerPhone.trim(), customerName: state.customerName, lineDisplayName: state.lineProfile.displayName || '', slipBase64: slip.base64, slipMimeType: slip.mimeType, slipFileName: slip.fileName }),
+          body: JSON.stringify({ action: 'attachSlip', orderId: targetOrderId, lineUserId: state.lineProfile.userId || '', lineIdToken: state.lineProfile.idToken || '', customerPhone: state.customerPhone.trim(), customerName: state.customerName, lineDisplayName: state.lineProfile.displayName || '', slipBase64: slip.base64, slipMimeType: slip.mimeType, slipFileName: slip.fileName }),
         });
 
         // no-cors อ่านผล POST โดยตรงไม่ได้ จึงตรวจสอบจาก API GET ว่า URL สลิปถูกผูกกับออเดอร์แล้วจริง
@@ -614,7 +614,7 @@
           await new Promise((resolve) => setTimeout(resolve, 1000));
           const uid = state.lineProfile.userId || '';
           const phone = state.customerPhone.trim();
-          const verifyRes = await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(uid)}&phone=${encodeURIComponent(phone)}`);
+          const verifyRes = await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(uid)}&idToken=${encodeURIComponent(state.lineProfile.idToken||'')}&phone=${encodeURIComponent(phone)}&orderId=${encodeURIComponent(targetOrderId)}`);
           const verifyData = await verifyRes.json();
           verifiedOrder = (verifyData.orders || []).find((o) => o.orderId === targetOrderId && o.slipUrl);
           if (verifiedOrder) break;
@@ -651,14 +651,18 @@
       }
     }
 
+    function getLocalOrderIds(){try{return JSON.parse(localStorage.getItem('DOOYONG_ORDER_IDS')||'[]').filter(x=>typeof x==='string').slice(-30);}catch(e){return [];}}
+    function rememberLocalOrder(id){const ids=getLocalOrderIds().filter(x=>x!==id);ids.push(id);localStorage.setItem('DOOYONG_ORDER_IDS',JSON.stringify(ids.slice(-30)));}
     async function fetchMyOrders() {
       const uid = state.lineProfile.userId;
       const phone = state.customerPhone.trim();
       if (!uid && !phone) return;
       try {
-        const res = await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(uid)}&phone=${encodeURIComponent(phone)}`);
-        const data = await res.json();
-        if (!data.ok || !Array.isArray(data.orders)) return;
+        let foundOrders=[];
+        if(uid){const res=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(uid)}&idToken=${encodeURIComponent(state.lineProfile.idToken||'')}&phone=${encodeURIComponent(phone)}`);const data=await res.json();if(!data.ok||!Array.isArray(data.orders))return;foundOrders=data.orders;}
+        else {for(const oid of getLocalOrderIds()){const res=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&orderId=${encodeURIComponent(oid)}&phone=${encodeURIComponent(phone)}`);const data=await res.json();if(data.ok&&Array.isArray(data.orders))foundOrders.push(...data.orders);}}
+        foundOrders.sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+        const data={orders:foundOrders};
         state.myOrders = data.orders;
         let changed = false;
         data.orders.forEach((o) => {
@@ -673,20 +677,21 @@
           ? data.orders.map((o) => `
               <div class="p-3 rounded-xl border border-stone-200 bg-stone-50/70 space-y-2">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-mono text-xs font-bold text-stone-800">${o.orderId}</span>
+                  <span class="font-mono text-xs font-bold text-stone-800">${escHtml(o.orderId)}</span>
                   <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${o.status === 'ผิดพลาด' ? 'bg-rose-100 text-rose-700' : o.status === 'ส่งสำเร็จแล้ว' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">${o.status === 'ส่งสำเร็จแล้ว' ? 'ส่งสำเร็จแล้ว ✓' : o.status}</span>
                 </div>
-                <p class="text-xs text-stone-700">${o.itemsText}</p>
+                <p class="text-xs text-stone-700">${escHtml(o.itemsText)}</p>
                 <div class="flex justify-between text-xs text-stone-500"><span>รวม ${o.grandTotal} บาท</span><span>${o.createdAt ? new Date(o.createdAt).toLocaleString('th-TH') : ''}</span></div>
                 <div class="flex flex-wrap gap-2">
-                  ${o.slipUrl ? `<a href="${o.slipUrl}" target="_blank" rel="noopener" class="block w-24"><img src="${driveThumb(o.slipUrl)}" alt="สลิป" class="w-24 h-24 object-cover rounded-xl border border-stone-200"/><span class="text-xs font-bold text-sky-700">พรีวิวสลิป</span></a>` : ''}
-                  ${o.slipUrl && ['รอชำระเงิน','รอตรวจสลิป','ผิดพลาด'].includes(o.status) ? `<button type="button" onclick="editOrderSlip('${o.orderId}',${Number(o.grandTotal)||0})" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">แก้ไขสลิป</button>` : ''}
-                  ${o.proofUrl ? `<a href="${o.proofUrl}" target="_blank" rel="noopener" class="block w-24"><img src="${driveThumb(o.proofUrl)}" alt="หลักฐานการส่ง" class="w-24 h-24 object-cover rounded-xl border border-emerald-200"/><span class="text-xs font-bold text-emerald-700">รูปหลักฐานไรเดอร์</span></a>` : ''}
+                  ${o.slipUrl ? `<div class="block w-24"><img data-private-order="${escHtml(o.orderId)}" data-private-kind="slip" alt="สลิป" class="w-24 h-24 object-cover rounded-xl border border-stone-200 bg-stone-100"/><span class="text-xs font-bold text-sky-700">พรีวิวสลิป</span></div>` : ''}
+                  ${o.slipUrl && ['รอชำระเงิน','รอตรวจสลิป','ผิดพลาด'].includes(o.status) ? `<button type="button" onclick="editOrderSlip('${escHtml(o.orderId)}',${Number(o.grandTotal)||0})" class="text-xs font-bold px-3 py-1.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">แก้ไขสลิป</button>` : ''}
+                  ${o.proofUrl ? `<div class="block w-24"><img data-private-order="${escHtml(o.orderId)}" data-private-kind="proof" alt="หลักฐานการส่ง" class="w-24 h-24 object-cover rounded-xl border border-emerald-200 bg-stone-100"/><span class="text-xs font-bold text-emerald-700">รูปหลักฐานไรเดอร์</span></div>` : ''}
                 </div>
-                ${o.errorReason ? `<p class="text-xs text-rose-600 font-semibold">สาเหตุ: ${o.errorReason}</p>` : ''}
+                ${o.errorReason ? `<p class="text-xs text-rose-600 font-semibold">สาเหตุ: ${escHtml(o.errorReason)}</p>` : ''}
               </div>
             `).join('')
           : '<p class="text-xs text-stone-400">ยังไม่พบประวัติออเดอร์</p>';
+        document.querySelectorAll('#myOrdersList img[data-private-order]').forEach(async img=>{try{const u=`${SHOP_CONFIG.webhookUrl}?action=media&scope=my&lineUserId=${encodeURIComponent(uid||'')}&idToken=${encodeURIComponent(state.lineProfile.idToken||'')}&phone=${encodeURIComponent(phone||'')}&orderId=${encodeURIComponent(img.dataset.privateOrder)}&kind=${encodeURIComponent(img.dataset.privateKind)}`;const r=await fetch(u),j=await r.json();if(j.ok)img.src=`data:${j.mimeType};base64,${j.base64}`;else img.alt='ไม่มีสิทธิ์ดูรูปนี้';}catch(e){img.alt='โหลดรูปไม่สำเร็จ';}});
       } catch (_) {}
     }
 
@@ -889,7 +894,7 @@
         await window.liff.init({ liffId: SHOP_CONFIG.liffId });
         if (!window.liff.isLoggedIn()) { if (window.liff.isInClient()) window.liff.login(); return; }
         const p = await window.liff.getProfile();
-        state.lineProfile = { userId: p.userId || '', displayName: p.displayName || '', pictureUrl: p.pictureUrl || '', isLoggedIn: true };
+        state.lineProfile = { userId: p.userId || '', displayName: p.displayName || '', pictureUrl: p.pictureUrl || '', idToken: window.liff.getIDToken() || '', isLoggedIn: true };
         if (!state.customerName && p.displayName) state.customerName = p.displayName;
         document.getElementById('liffProfileBadge').classList.remove('hidden');
         document.getElementById('liffProfileBadge').classList.add('inline-flex');
