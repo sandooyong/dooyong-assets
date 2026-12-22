@@ -22,12 +22,20 @@
     <div class="w-full sm:w-auto flex flex-wrap items-center gap-2">
       <a href="rider.html" class="shrink-0 px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold text-center">หน้าไรเดอร์</a>
       <input id="datePicker" type="date" class="flex-1 min-w-[130px] sm:flex-none px-2.5 py-2 rounded-xl bg-stone-800 text-white text-xs border border-stone-700" />
-      <button id="reloadBtn" type="button" class="shrink-0 px-3.5 py-2 rounded-xl bg-amber-400 text-stone-900 text-xs font-bold">รีเฟรช</button>
+      <button id="notifyBtn" type="button" class="shrink-0 px-3 py-2 rounded-xl bg-white/10 text-white text-xs font-bold">🔔 เปิดแจ้งเตือน</button><button id="reloadBtn" type="button" class="shrink-0 px-3.5 py-2 rounded-xl bg-amber-400 text-stone-900 text-xs font-bold">รีเฟรช</button>
     </div>
   </header>
 
   <main class="max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
     <section class="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"><div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-bold text-slate-900">ควบคุมร้านและเมนู</h2><span id="storeStateLabel" class="text-xs font-bold text-blue-700">กำลังโหลด...</span></div><div class="flex flex-wrap gap-2"><button id="storeCloseBtn" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm font-bold">ปิดร้านทันที</button><button id="storeOpenBtn" class="px-4 py-2 rounded-xl bg-blue-700 text-white text-sm font-bold">เปิดร้านตามเวลา</button></div><p class="text-xs text-slate-500">หากไม่กดปิดร้าน ระบบเปิดรับออเดอร์อัตโนมัติ 06:30–16:00 น. นอกเวลาจะปิดเอง</p><div class="border-t pt-3"><h3 class="font-bold text-sm mb-2">สถานะเมนู (ติ๊กเมนูที่หมด)</h3><div id="menuControlList" class="grid grid-cols-2 md:grid-cols-3 gap-2"></div><button id="saveMenuSettings" class="mt-3 px-4 py-2 rounded-xl bg-blue-700 text-white text-sm font-bold">บันทึกสถานะเมนู</button></div></section>
+    <section class="grid grid-cols-2 sm:grid-cols-5 gap-2" aria-label="สรุปสถานะออเดอร์">
+      <div class="bg-white border rounded-2xl p-3"><p class="text-xs text-slate-500">รอตรวจสลิป</p><p id="countReview" class="text-2xl font-bold text-amber-600">0</p></div>
+      <div class="bg-white border rounded-2xl p-3"><p class="text-xs text-slate-500">โอนแล้ว</p><p id="countPaid" class="text-2xl font-bold text-sky-600">0</p></div>
+      <div class="bg-white border rounded-2xl p-3"><p class="text-xs text-slate-500">กำลังส่ง</p><p id="countDelivery" class="text-2xl font-bold text-indigo-600">0</p></div>
+      <div class="bg-white border rounded-2xl p-3"><p class="text-xs text-slate-500">ส่งสำเร็จ</p><p id="countDone" class="text-2xl font-bold text-emerald-600">0</p></div>
+      <div class="bg-white border rounded-2xl p-3"><p class="text-xs text-slate-500">ยอดขายวันนี้</p><p id="salesToday" class="text-xl font-bold text-slate-900">0 ฿</p></div>
+    </section>
+    <p id="adminRefreshNote" class="text-[11px] text-slate-500" aria-live="polite">ระบบจะตรวจออเดอร์ใหม่อัตโนมัติทุก 25 วินาทีเมื่อเปิดหน้าแอดมินไว้</p>
     <div id="filterTabs" class="flex flex-wrap gap-2">
       <button data-status="ทั้งหมด" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-stone-900 text-white">ทั้งหมด</button>
       <button data-status="รอตรวจสลิป" class="tab-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-stone-700">รอตรวจสลิป</button>
@@ -81,6 +89,7 @@
     let completedToday = [];
     let adminToken = sessionStorage.getItem('DOOYONG_ADMIN_TOKEN') || '';
     let adminSettings = {menuDisabledIds:[],manualClosed:false};
+    let knownOrderIds = null, knownOrderStatuses = new Map(), adminPolling = false, adminSoundEnabled = false;
     const MENU_CATALOG = [{id:'espresso-hot',name:'Espresso Shot ร้อน'},{id:'americano-light-hot',name:'Americano คั่วอ่อน ร้อน'},{id:'americano-light-cold',name:'Americano คั่วอ่อน เย็น'},{id:'americano-med-hot',name:'Americano คั่วกลาง ร้อน'},{id:'americano-med-cold',name:'Americano คั่วกลาง เย็น'},{id:'americano-dark-hot',name:'Americano คั่วเข้ม ร้อน'},{id:'americano-dark-cold',name:'Americano คั่วเข้ม เย็น'},{id:'latte-hot',name:'Latte ร้อน'},{id:'latte-cold',name:'Latte เย็น'},{id:'cappuccino-hot',name:'Cappuccino ร้อน'},{id:'cappuccino-cold',name:'Cappuccino เย็น'},{id:'es-yen-cold',name:'Es-Yen เย็น'},{id:'mocha-hot',name:'Mocha ร้อน'},{id:'mocha-cold',name:'Mocha เย็น'},{id:'orange-americano-cold',name:'Orange Americano เย็น'},{id:'thai-tea-hot',name:'Thai Tea ร้อน'},{id:'thai-tea-cold',name:'Thai Tea เย็น'},{id:'pure-matcha-hot',name:'Pure Matcha ร้อน'},{id:'pure-matcha-cold',name:'Pure Matcha เย็น'},{id:'matcha-milk-hot',name:'Matcha Milk ร้อน'},{id:'matcha-milk-cold',name:'Matcha Milk เย็น'},{id:'cocoa-hot',name:'Cocoa ร้อน'},{id:'cocoa-cold',name:'Cocoa เย็น'}]
 
     function setBusy(btn,label){if(!btn)return()=>{};const old=btn.innerHTML;btn.disabled=true;btn.classList.add('is-busy');btn.innerHTML=`<span class="btn-spinner"></span>${label}`;return()=>{btn.disabled=false;btn.classList.remove('is-busy');btn.innerHTML=old;};}
@@ -103,15 +112,32 @@
     async function protectedMedia(orderId,kind){const u=`${WEBHOOK_URL}?action=media&scope=admin&adminToken=${encodeURIComponent(adminToken)}&orderId=${encodeURIComponent(orderId)}&kind=${encodeURIComponent(kind)}`;const r=await fetch(u),j=await r.json();if(!j.ok)throw new Error(j.error||'เปิดรูปไม่สำเร็จ');return `data:${j.mimeType};base64,${j.base64}`;}
 
 
+    function notifyNewOrders(freshOrders) {
+      if (!freshOrders.length) return;
+      const msg = `มีออเดอร์ใหม่ ${freshOrders.length} รายการ`;
+      document.getElementById('adminRefreshNote').textContent = msg + ' • ' + new Date().toLocaleTimeString('th-TH');
+      if (adminSoundEnabled) { try { const C=window.AudioContext||window.webkitAudioContext,ctx=new C(),o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=920;g.gain.value=.12;o.connect(g);g.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.22);setTimeout(()=>ctx.close(),350); } catch(e){} }
+      if ('Notification' in window && Notification.permission==='granted' && document.hidden) new Notification('DOO YONG Coffee',{body:msg,icon:'LOGO.png'});
+    }
     async function loadOrders() {
-      const dateVal = document.getElementById('datePicker').value || todayBangkok();
-      const res = await fetch(`${WEBHOOK_URL}?scope=admin&adminToken=${encodeURIComponent(adminToken)}&date=${encodeURIComponent(dateVal)}`);
-      const data = await res.json();
-      allOrders = data.orders || [];
-      const hr = await fetch(`${WEBHOOK_URL}?scope=admin&adminToken=${encodeURIComponent(adminToken)}&source=history&date=${encodeURIComponent(dateVal)}`);
-      const hd = await hr.json();
-      completedToday = hd.orders || [];
-      render();
+      if (adminPolling || !adminToken) return; adminPolling = true;
+      try {
+        const dateVal = document.getElementById('datePicker').value || todayBangkok();
+        const res = await fetch(`${WEBHOOK_URL}?scope=admin&adminToken=${encodeURIComponent(adminToken)}&date=${encodeURIComponent(dateVal)}`,{cache:'no-store'});
+        const data = await res.json(); if (!data.ok) throw new Error(data.error || 'โหลดรายการไม่สำเร็จ');
+        const nextOrders = data.orders || [];
+        if (knownOrderIds !== null && dateVal === todayBangkok()) {
+          const fresh = nextOrders.filter(o => !knownOrderIds.has(o.orderId));
+          const changedToReview = nextOrders.filter(o => knownOrderStatuses.has(o.orderId) && knownOrderStatuses.get(o.orderId)!==o.status && o.status==='รอตรวจสลิป');
+          notifyNewOrders(fresh.concat(changedToReview.filter(o=>!fresh.some(n=>n.orderId===o.orderId))));
+        }
+        knownOrderIds = new Set(nextOrders.map(o=>o.orderId));
+        knownOrderStatuses = new Map(nextOrders.map(o=>[o.orderId,o.status])); allOrders = nextOrders;
+        const hr = await fetch(`${WEBHOOK_URL}?scope=admin&adminToken=${encodeURIComponent(adminToken)}&source=history&date=${encodeURIComponent(dateVal)}`,{cache:'no-store'});
+        const hd = await hr.json(); completedToday = hd.orders || []; render();
+        document.getElementById('adminRefreshNote').textContent = 'อัปเดตล่าสุด ' + new Date().toLocaleTimeString('th-TH') + ' • ตรวจอัตโนมัติทุก 25 วินาที';
+      } catch(e) { document.getElementById('adminRefreshNote').textContent = 'โหลดข้อมูลไม่สำเร็จ: ' + (e.message||'ตรวจสอบอินเทอร์เน็ต'); }
+      finally { adminPolling = false; }
     }
 
     async function setStatus(orderId, status, errorReason = '', button = null) {
@@ -172,6 +198,8 @@
     function render() {
       const totalAmount = allOrders.filter((o) => o.status !== 'ผิดพลาด').reduce((s, o) => s + Number(o.grandTotal || 0), 0);
       document.getElementById('summaryStats').textContent = `ทั้งหมด ${allOrders.length} ออเดอร์ • ยอดรวม (ไม่รวมผิดพลาด) ${totalAmount} บาท`;
+      const count=(st)=>allOrders.filter(o=>o.status===st).length;
+      document.getElementById('countReview').textContent=count('รอตรวจสลิป');document.getElementById('countPaid').textContent=count('โอนแล้ว');document.getElementById('countDelivery').textContent=count('กำลังส่ง');document.getElementById('countDone').textContent=completedToday.length;document.getElementById('salesToday').textContent=(allOrders.filter(o=>o.status!=='ผิดพลาด').reduce((n,o)=>n+Number(o.grandTotal||0),0)+completedToday.reduce((n,o)=>n+Number(o.grandTotal||0),0)).toLocaleString('th-TH')+' ฿';
 
       const filtered = currentFilter === 'ทั้งหมด' ? allOrders : allOrders.filter((o) => o.status === currentFilter);
       document.getElementById('ordersList').innerHTML = filtered.length
@@ -239,12 +267,14 @@
     function startAdmin(){document.getElementById('adminLogin').classList.add('hidden');loadAdminSettings();loadOrders();}
     document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('datePicker').value = todayBangkok();
-      document.getElementById('adminLoginBtn').onclick = async () => { const pin=document.getElementById('adminPinInput').value.trim(); try { const r=await fetch(`${WEBHOOK_URL}?action=adminLogin&pin=${encodeURIComponent(pin)}`); const j=await r.json(); if(!j.ok||!j.token) throw new Error('รหัสแอดมินไม่ถูกต้อง'); adminToken=j.token; sessionStorage.setItem('DOOYONG_ADMIN_TOKEN',adminToken); document.getElementById('adminLoginError').textContent=''; startAdmin(); } catch(e) { document.getElementById('adminLoginError').textContent=e.message||'เข้าสู่ระบบไม่สำเร็จ'; } };
+      document.getElementById('adminLoginBtn').onclick = async function(){ const restore=setBusy(this,'กำลังเข้าสู่ระบบ...'); const pin=document.getElementById('adminPinInput').value.trim(); try { const r=await fetch(`${WEBHOOK_URL}?action=adminLogin&pin=${encodeURIComponent(pin)}`); const j=await r.json(); if(!j.ok||!j.token) throw new Error('รหัสแอดมินไม่ถูกต้อง'); adminToken=j.token; sessionStorage.setItem('DOOYONG_ADMIN_TOKEN',adminToken); document.getElementById('adminLoginError').textContent=''; startAdmin(); } catch(e) { document.getElementById('adminLoginError').textContent=e.message||'เข้าสู่ระบบไม่สำเร็จ'; } finally {restore();} };
       document.getElementById('adminPinInput').addEventListener('keydown',e=>{if(e.key==='Enter')document.getElementById('adminLoginBtn').click()});
       document.getElementById('storeCloseBtn').onclick=function(){saveAdminSettings(true,undefined,this);};
       document.getElementById('storeOpenBtn').onclick=function(){saveAdminSettings(false,undefined,this);};
       document.getElementById('saveMenuSettings').onclick=function(){saveAdminSettings(adminSettings.manualClosed,Array.from(document.querySelectorAll('[data-menu-id]:checked')).map(x=>x.dataset.menuId),this);};
       document.getElementById('reloadBtn').onclick = function(){runButtonAction(this,'กำลังรีเฟรช...',loadOrders);};
+      document.getElementById('notifyBtn').onclick = async function(){ if(!('Notification' in window)){alert('เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือน');return;} const p=await Notification.requestPermission();adminSoundEnabled=true;this.textContent=p==='granted'?'🔔 แจ้งเตือนเปิดแล้ว':'🔔 เปิดเสียงแจ้งเตือนแล้ว';this.classList.add('bg-emerald-700'); };
+      setInterval(()=>{if(!document.hidden && adminToken)loadOrders();},25000);
       document.getElementById('datePicker').onchange = loadOrders;
       document.getElementById('closeSlipModalBtn').onclick = closeSlipModal;
       document.getElementById('slipModalBackdrop').onclick = closeSlipModal;
