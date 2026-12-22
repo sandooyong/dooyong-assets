@@ -150,17 +150,30 @@
     }
 
     function openSlipModal(orderId) {
-      document.getElementById('modalFakeReasonInput').parentElement.classList.remove('hidden'); document.getElementById('modalMarkFakeBtn').classList.remove('hidden'); document.getElementById('modalMarkRealBtn').classList.remove('hidden'); document.querySelector('#slipPreviewModal h2').textContent='พรีวิวสลิปโอนเงิน';
+      const reasonWrap=document.getElementById('modalFakeReasonInput').parentElement;
+      const fakeBtn=document.getElementById('modalMarkFakeBtn');
+      const realBtn=document.getElementById('modalMarkRealBtn');
+      reasonWrap.classList.remove('hidden'); fakeBtn.classList.remove('hidden'); realBtn.classList.remove('hidden');
+      document.querySelector('#slipPreviewModal h2').textContent='พรีวิวสลิปโอนเงิน';
       const order = allOrders.find((o) => o.orderId === orderId) || completedToday.find((o) => o.orderId === orderId);
       if (!order) return;
       activeSlipOrder = order;
-      if(order.status==='ส่งสำเร็จแล้ว'){document.getElementById('modalFakeReasonInput').parentElement.classList.add('hidden');document.getElementById('modalMarkFakeBtn').classList.add('hidden');document.getElementById('modalMarkRealBtn').classList.add('hidden');}
+      if(order.status==='ส่งสำเร็จแล้ว' || order.status==='ผิดพลาด'){
+        reasonWrap.classList.add('hidden'); fakeBtn.classList.add('hidden'); realBtn.classList.add('hidden');
+      } else if(!order.slipUrl){
+        document.querySelector('#slipPreviewModal h2').textContent='ออเดอร์ยังไม่มีสลิป';
+        fakeBtn.textContent='แจ้งให้ลูกค้าส่งสลิปใหม่';
+        realBtn.classList.add('hidden');
+      } else {
+        fakeBtn.textContent='สลิปผิด / ให้ส่งใหม่';
+        realBtn.textContent='ยืนยันรับชำระแล้ว';
+      }
 
       document.getElementById('modalOrderMeta').textContent = `${order.orderId} • ${order.status}`;
       document.getElementById('modalCustomerText').textContent = `${order.customerName} (${order.customerPhone})`;
       document.getElementById('modalAmountText').textContent = `ยอดรวม ${order.grandTotal} บาท`;
 
-      document.getElementById('modalFakeReasonInput').value = order.errorReason || 'สลิปไม่ถูกต้อง กรุณาส่งใหม่';
+      document.getElementById('modalFakeReasonInput').value = order.errorReason || (order.slipUrl ? 'สลิปไม่ถูกต้อง กรุณาส่งใหม่' : 'ยังไม่ได้รับสลิป กรุณาส่งสลิปเพื่อให้ร้านตรวจสอบ');
       const img = document.getElementById('modalSlipImg');
       const empty = document.getElementById('modalSlipEmpty');
       if (order.slipUrl) {
@@ -283,7 +296,7 @@
         if (!activeSlipOrder) return;
         setStatus(activeSlipOrder.orderId, 'โอนแล้ว', '', document.getElementById('modalMarkRealBtn'));
       };
-      document.getElementById('modalMarkFakeBtn').onclick = () => { if (!activeSlipOrder) return; const reason=document.getElementById('modalFakeReasonInput').value.trim()||'สลิปไม่ถูกต้อง กรุณาส่งใหม่'; setStatus(activeSlipOrder.orderId,'ผิดพลาด',reason,document.getElementById('modalMarkFakeBtn')); };
+      document.getElementById('modalMarkFakeBtn').onclick = () => { if (!activeSlipOrder) return; const reason=document.getElementById('modalFakeReasonInput').value.trim()||(activeSlipOrder.slipUrl?'สลิปไม่ถูกต้อง กรุณาส่งใหม่':'ยังไม่ได้รับสลิป กรุณาส่งสลิปเพื่อให้ร้านตรวจสอบ'); setStatus(activeSlipOrder.orderId,'ผิดพลาด',reason,document.getElementById('modalMarkFakeBtn')); };
 
       document.querySelectorAll('.tab-btn').forEach((b) => (b.onclick = () => {
         currentFilter = b.dataset.status;
