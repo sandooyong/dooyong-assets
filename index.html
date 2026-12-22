@@ -114,6 +114,7 @@
         <span id="statusBarText" class="truncate font-medium">ยังไม่มีออเดอร์ที่กำลังติดตาม</span>
         <span id="statusErrorText" class="hidden text-rose-300 font-semibold truncate"></span>
       </div>
+      <div id="statusSteps" class="w-full flex flex-wrap gap-1.5 text-[10px] sm:text-xs" aria-live="polite"><span class="rounded-full px-2 py-1 bg-white/10">1 รับออเดอร์</span><span class="rounded-full px-2 py-1 bg-white/10">2 ตรวจชำระ</span><span class="rounded-full px-2 py-1 bg-white/10">3 จัดส่ง</span><span class="rounded-full px-2 py-1 bg-white/10">4 สำเร็จ</span></div>
       <div class="flex items-center gap-2 shrink-0">
         <button id="soundToggleBtn" type="button" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold">🔔 เสียง: เปิด</button>
         <button id="refreshStatusBtn" type="button" class="px-2.5 py-1 rounded-lg bg-amber-400 text-stone-900 hover:bg-amber-300 text-xs font-bold">รีเฟรช</button>
@@ -583,8 +584,9 @@
         updateStatusBar(tempOrderId, 'รอชำระเงิน / แนบสลิป', '');
         showToast('บันทึกออเดอร์แล้ว กรุณาสแกน QR และแนบสลิป');
         setTimeout(fetchMyOrders, 2000);
-      } catch (_) {
-        showToast('ส่งออเดอร์ไม่สำเร็จ ลองใหม่อีกครั้งครับ');
+      } catch (err) {
+        console.error('Order submit failed:',err);
+        showToast((err && err.message) ? 'ส่งออเดอร์ไม่สำเร็จ: '+err.message : 'ระบบยังยืนยันออเดอร์ไม่ได้ กรุณากดรีเฟรชประวัติก่อนสั่งซ้ำ');
       } finally {
         state.isSubmitting = false; renderAll();
       }
@@ -637,6 +639,8 @@
       const errEl = document.getElementById('statusErrorText');
       if (!orderId) { text.textContent = 'ยังไม่มีออเดอร์ที่กำลังติดตาม'; errEl.classList.add('hidden'); return; }
       text.textContent = `ออเดอร์ ${orderId} • สถานะ: ${status === 'ส่งสำเร็จแล้ว' ? 'ส่งสำเร็จแล้ว ✓' : status}`;
+      const steps=document.getElementById('statusSteps');
+      if(steps){const stages=['รับออเดอร์','ตรวจชำระ','จัดส่ง','สำเร็จ'];const rank=status==='ส่งสำเร็จแล้ว'?4:status==='กำลังส่ง'?3:(status==='โอนแล้ว'?2:1);steps.innerHTML=stages.map((label,i)=>`<span class="rounded-full px-2 py-1 ${status==='ผิดพลาด'&&i===1?'bg-rose-500 text-white':(i<rank?'bg-emerald-500 text-white':'bg-white/10 text-white/70')}">${i+1} ${label}</span>`).join('');if(status==='ผิดพลาด')steps.innerHTML='<span class="rounded-full px-2 py-1 bg-rose-500 text-white">ต้องแก้ไขสลิป</span>'+steps.innerHTML;}
       if (status === 'ผิดพลาด' && errorReason) {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 shrink-0';
         errEl.textContent = `(เหตุผล: ${errorReason})`; errEl.classList.remove('hidden');
