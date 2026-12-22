@@ -122,7 +122,7 @@
     </div>
   </div>
 
-  <div id="storeClosedBanner" class="hidden mx-auto max-w-7xl px-4 pt-4"><div class="rounded-2xl bg-rose-100 border border-rose-200 text-rose-800 p-4 font-bold text-sm text-center">ขณะนี้ร้านปิดรับออเดอร์ • เปิด 06:30–16:00 น.</div></div>
+  <div id="storeClosedBanner" class="hidden mx-auto max-w-7xl px-4 pt-4"><div class="rounded-2xl bg-rose-100 border border-rose-200 text-rose-800 p-4 font-bold text-sm text-center">ขณะนี้ร้านปิดรับออเดอร์ • เปิด 06:30–22:00 น.</div></div>
   <!-- Main -->
   <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -492,7 +492,7 @@
       if (state.deliveryMode === 'delivery' && !state.customerCoords) return { valid: false, message: 'กรุณากด GPS หรือปักหมุดตำแหน่งจัดส่งบนแผนที่ก่อนสั่งครับ' };
       if (state.deliveryMode === 'delivery' && (!state.distanceKm || !Number.isFinite(Number(state.distanceKm)))) return { valid: false, message: 'ยังคำนวณระยะทางขับรถไม่สำเร็จ กรุณาเลือกพิกัดใหม่' };
       if (state.deliveryMode === 'delivery' && Number(state.distanceKm) > 20) return { valid: false, message: `เกินระยะทางจัดส่ง 20 กม. (ระยะทางขับรถ ${state.distanceKm} กม.) ร้านไม่สามารถจัดส่งได้ครับ` };
-      if (!state.storeOpen) return { valid: false, message: 'ขณะนี้ร้านปิดรับออเดอร์ เปิด 06:30–16:00 น. ครับ' };
+      if (!state.storeOpen) return { valid: false, message: 'ขณะนี้ร้านปิดรับออเดอร์ เปิด 06:30–22:00 น. ครับ' };
       return { valid: true, name, phone };
     }
 
@@ -571,13 +571,19 @@
       try {
         await fetch(SHOP_CONFIG.webhookUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) });
         let savedOrder = false;
-        for (let attempt=0; attempt<12; attempt++) {
+        let verifyError = '';
+        // Apps Script อาจใช้เวลานานขึ้นเมื่อคำนวณเส้นทางจัดส่งหรือเริ่มทำงานครั้งแรก
+        // จึงตรวจซ้ำได้นาน 25 วินาที และไม่ยกเลิกทั้งกระบวนการเมื่อ GET ล้มเหลวชั่วคราว
+        for (let attempt=0; attempt<25; attempt++) {
           await new Promise(resolve=>setTimeout(resolve,1000));
-          const verify=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(state.lineProfile.userId||'')}&idToken=${encodeURIComponent(state.lineProfile.idToken||'')}&phone=${encodeURIComponent(check.phone)}&orderId=${encodeURIComponent(tempOrderId)}`);
-          const verifyJson=await verify.json();
-          if ((verifyJson.orders||[]).some(o=>o.orderId===tempOrderId)) { savedOrder=true; break; }
+          try {
+            const verify=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=my&lineUserId=${encodeURIComponent(state.lineProfile.userId||'')}&idToken=${encodeURIComponent(state.lineProfile.idToken||'')}&phone=${encodeURIComponent(check.phone)}&orderId=${encodeURIComponent(tempOrderId)}&_=${Date.now()}`, {cache:'no-store'});
+            const verifyJson=await verify.json();
+            if ((verifyJson.orders||[]).some(o=>o.orderId===tempOrderId)) { savedOrder=true; break; }
+            if (verifyJson.error) verifyError=verifyJson.error;
+          } catch (verifyErr) { verifyError=verifyErr && verifyErr.message ? verifyErr.message : 'เชื่อมต่อเพื่อตรวจสอบไม่ได้'; }
         }
-        if (!savedOrder) throw new Error('ระบบไม่ยืนยันการบันทึกออเดอร์ ตรวจสอบว่าร้านยังเปิดและอยู่ในระยะจัดส่ง 20 กม.');
+        if (!savedOrder) throw new Error('ระบบยังไม่ยืนยันการบันทึกออเดอร์' + (verifyError ? ': '+verifyError : '') + ' กรุณาตรวจสอบรายการในประวัติออเดอร์ก่อนกดสั่งซ้ำ');
         state.cart = [];
         document.getElementById('mobileCartDrawer').classList.add('hidden');
         openQrPayModal({ orderId: tempOrderId, grandTotal, summaryText });
@@ -714,7 +720,7 @@
     }
 
     async function loadStoreStatus() {
-      try { const r=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=public`); const j=await r.json(); if(j.ok){state.storeOpen=!!j.store.open;state.menuDisabledIds=j.settings?.menuDisabledIds||[];const b=document.getElementById('storeClosedBanner');b.classList.toggle('hidden',state.storeOpen);b.querySelector('div').textContent=state.storeOpen?'':`${j.store.reason} • เปิด 06:30–16:00 น.`;renderMenu();} } catch(e) { console.warn('store status unavailable',e); }
+      try { const r=await fetch(`${SHOP_CONFIG.webhookUrl}?scope=public`); const j=await r.json(); if(j.ok){state.storeOpen=!!j.store.open;state.menuDisabledIds=j.settings?.menuDisabledIds||[];const b=document.getElementById('storeClosedBanner');b.classList.toggle('hidden',state.storeOpen);b.querySelector('div').textContent=state.storeOpen?'':`${j.store.reason} • เปิด ${j.store.openTime||'06:30'}–${j.store.closeTime||'22:00'} น.`;renderMenu();} } catch(e) { console.warn('store status unavailable',e); }
     }
 
     function renderMenu() {
